@@ -10,6 +10,46 @@
     <link rel="apple-touch-icon" href="assets/logo-192.png" />
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css" crossorigin="anonymous" />
     <link rel="stylesheet" href="css/mappa.css" />
+    <style>
+        .sitac-top-status {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 6px;
+            background: #f1f5f9;
+            border: 1px solid #cbd5e1;
+            border-radius: 6px;
+            padding: 6px 8px;
+            margin-bottom: 6px;
+            font-size: 11px;
+        }
+        .sitac-card-box {
+            background: #ffffff;
+            border: 1px solid #cbd5e1;
+            border-radius: 6px;
+            padding: 7px 8px;
+            margin-bottom: 6px;
+        }
+        .sitac-card-head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 4px;
+            font-size: 11px;
+            font-weight: bold;
+            color: #1e293b;
+            margin-bottom: 5px;
+        }
+        .sitac-readonly-hint {
+            background: #f8fafc;
+            border: 1px dashed #cbd5e1;
+            border-radius: 6px;
+            padding: 6px 8px;
+            margin-bottom: 6px;
+            font-size: 11px;
+            color: #475569;
+        }
+    </style>
 </head>
 <body>
 
@@ -49,13 +89,13 @@
     <div class="sub-row">SUPPORTO CARTOGRAFICO MULTI-SCENARIO</div>
     <div id="intro-body">
         <div style="margin-top:4px;">
-            Supporto cartografico e tattico per volontari e coordinamento su <b>AIB</b>, <b>Rischio idrogeologico/idraulico</b>, <b>Ricerca e soccorso</b> e <b>Logistica</b>. Consultazione libera; modifica riservata agli operatori abilitati.
+            Supporto cartografico e tattico per volontari e coordinamento su <b>AIB</b>, <b>Rischio idrogeologico/idraulico</b>, <b>Ricerca e soccorso</b> e <b>Logistica</b>.
         </div>
         <div class="banner-notes-box">
             <div class="logo-slot">SITAC<br>MAPPE OP.</div>
             <div class="notes-area">
                 <div><b>Note operative e formazione:</b> spazio dedicato a comunicazioni di squadra, canali radio, riferimenti addestrativi e avvisi di emergenza.</div>
-                <div style="margin-top:3px; color:#fde68a;">Strumento di supporto e simulazione/coordinamento: non sostituisce i canali ufficiali di comando e allertamento.</div>
+                <div style="margin-top:3px; color:#fde68a;">Strumento di supporto e simulazione: non sostituisce i canali ufficiali di comando.</div>
             </div>
         </div>
     </div>
@@ -100,65 +140,175 @@
     </div>
 
     <div id="toolbar-content">
-        <div id="diag-banner">Caricamento...</div>
+        <div id="diag-banner" style="display:none;"></div>
 
-        <details class="acc-section" id="acc-auth">
-            <summary><span id="status-lock">Stato: <b>Sola Lettura Libera</b></span></summary>
-            <div class="acc-body">
-                <div id="login-area">
-                    <input type="text" id="op-name-input" placeholder="Nome / Qualifica operatore...">
-                    <input type="text" id="op-email-input" placeholder="Email Google (es. nome@gmail.com)...">
-                    <input type="text" id="op-role-input" value="DOS / Responsabile" placeholder="Ruolo (DOS, Caposquadra...)">
-                    <button type="button" class="action-btn" id="btn-unlock" style="background:#27ae60; margin-bottom:0;">Abilita Modalità Operatore</button>
+        <!-- 1. STATO FISSO IN CIMA -->
+        <div class="sitac-top-status" id="top-status-bar">
+            <div style="min-width:0; flex:1;">
+                <div id="status-lock" style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis;"><b>Sola Lettura</b></div>
+                <div id="event-lock-badge" style="font-size:10px; color:#64748b; display:none;"></div>
+            </div>
+            <div style="display:flex; gap:4px; flex-shrink:0;">
+                <button type="button" class="small-btn" id="btn-unlock-event" style="background:#d97706; color:#fff; display:none;">Sblocca</button>
+                <button type="button" class="small-btn" id="btn-toggle-login-box" style="background:#15803d; color:#fff;">Accedi</button>
+                <button type="button" class="small-btn" id="btn-lock" style="background:#64748b; color:#fff; display:none;">Esci</button>
+            </div>
+        </div>
+
+        <!-- MODULO LOGIN (COMPARE SOLO SE SI CLICCA "ACCEDI") -->
+        <div class="sitac-card-box" id="login-area" style="display:none;">
+            <input type="text" id="op-name-input" placeholder="Nome / Qualifica operatore...">
+            <input type="text" id="op-email-input" placeholder="Email Google (opzionale)...">
+            <input type="text" id="op-role-input" value="DOS / Responsabile" placeholder="Ruolo (DOS, Caposquadra...)">
+            <div style="display:flex; gap:4px; margin-top:4px;">
+                <button type="button" class="small-btn" id="btn-unlock" style="flex:1; background:#15803d; color:#fff;">Attiva Operatore</button>
+                <button type="button" class="small-btn" id="btn-cancel-login" style="background:#94a3b8; color:#fff;">Chiudi</button>
+            </div>
+        </div>
+
+        <!-- 2. SCELTA EVENTO PULITA -->
+        <div class="sitac-card-box" id="event-selector-box">
+            <div class="sitac-card-head">
+                <span>Evento Online</span>
+                <div style="display:flex; gap:4px; align-items:center;">
+                    <span id="cloud-sync-status" style="font-weight:normal; font-size:10px; color:#64748b;"></span>
+                    <button type="button" class="small-btn" id="btn-cloud-sync" style="background:#0369a1; color:#fff; padding:2px 6px;">Aggiorna</button>
                 </div>
-                <div id="logout-area" style="display:none;">
-                    <div id="op-active-label" style="margin-bottom:2px; font-weight:bold;"></div>
-                    <div id="op-meta-label" style="font-size:10px; color:#475569; margin-bottom:2px;"></div>
-                    <div id="event-lock-badge" style="font-size:10px; font-weight:bold; color:#b45309; margin-bottom:4px;"></div>
-                    <button type="button" class="action-btn" id="btn-unlock-event" style="background:#0369a1; display:none;">Sblocca Evento con Password / Admin</button>
-                    <button type="button" class="action-btn" id="btn-lock" style="background:#7f8c8d; margin-bottom:0;">Torna a Sola Lettura Libera</button>
+            </div>
+
+            <div style="display:flex; gap:4px; margin-bottom:4px;">
+                <select id="event-folder-filter" style="flex:1; margin:0;">
+                    <option value="ALL">Cartella: Tutte</option>
+                </select>
+            </div>
+            <select id="event-select" style="margin-bottom:4px;">
+                <option value="">-- Seleziona un evento --</option>
+            </select>
+            <div id="event-active-info" class="event-meta">Nessun evento caricato.</div>
+
+            <!-- AZIONI RAPIDE OPERATORE SULL'EVENTO -->
+            <div id="operator-event-bar" style="display:none; margin-top:6px; padding-top:5px; border-top:1px solid #e2e8f0;">
+                <div style="display:flex; gap:4px;">
+                    <button type="button" class="small-btn" id="btn-event-new" style="flex:1; background:#0369a1; color:#fff;">+ Nuovo Evento</button>
+                    <button type="button" class="small-btn" id="btn-toggle-event-settings" style="background:#475569; color:#fff;">Impostazioni</button>
+                </div>
+            </div>
+
+            <!-- PANNELLO CONFIGURAZIONE EVENTO (COMPARE SOLO SU "+ NUOVO EVENTO" O "IMPOSTAZIONI") -->
+            <div class="edit-only-box locked" id="event-edit-controls" style="display:none; margin-top:6px; padding-top:6px; border-top:1px dashed #cbd5e1;">
+                <input type="text" id="event-title-input" placeholder="Titolo evento..." style="margin-bottom:4px;">
+                <select id="event-type-select" style="margin-bottom:4px;">
+                    <option value="">-- Tipo obbligatorio: Reale o Test --</option>
+                    <option value="TEST">TEST / PROVA</option>
+                    <option value="REAL">EVENTO REALE (con password)</option>
+                </select>
+                <select id="event-folder-select" style="margin-bottom:4px;">
+                    <option value="">-- Seleziona cartella --</option>
+                </select>
+                <div style="display:flex; gap:4px; margin-bottom:4px;">
+                    <input type="text" id="new-folder-input" placeholder="Nuova cartella..." style="flex:1; margin:0;">
+                    <button type="button" class="small-btn" id="btn-create-folder" style="background:#0369a1; color:#fff;">+ Cartella</button>
+                </div>
+                <input type="password" id="event-pwd-input" placeholder="Password evento..." style="margin-bottom:4px;">
+                <div style="display:flex; gap:4px;">
+                    <button type="button" class="small-btn" id="btn-event-save" style="flex:1; background:#15803d; color:#fff;">Salva Online</button>
+                    <button type="button" class="small-btn" id="btn-event-del" style="background:#b91c1c; color:#fff;">Elimina</button>
+                    <button type="button" class="small-btn" id="btn-close-event-settings" style="background:#64748b; color:#fff;">Chiudi</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- AVVISO CONTESTUALE IN SOLA LETTURA -->
+        <div id="readonly-notice" class="sitac-readonly-hint">
+            Modalità <b>Sola Lettura</b>. Acceda come Operatore in alto per attivare simboli, disegno e GPS.
+        </div>
+
+        <!-- 3. BLOCCO OPERATIVO: SIMBOLI E DISEGNO (COMPARE SOLO PER GLI OPERATORI) -->
+        <details class="acc-section operator-only-section" id="acc-tactical" style="display:none;" open>
+            <summary><span id="legend-header">Simboli e Disegno Tattico</span></summary>
+            <div class="acc-body">
+                <label for="scenario-select"><b>Scenario:</b></label>
+                <select id="scenario-select">
+                    <option value="SCENARIO_AIB">Scenario AIB - Incendi Boschivi</option>
+                    <option value="SCENARIO_IDRO">Scenario Idrogeologico / Frane e Alluvioni</option>
+                    <option value="SCENARIO_RICERCA">Scenario Ricerca e Soccorso</option>
+                    <option value="SCENARIO_LOGISTICA">Scenario Logistica e Assistenza</option>
+                </select>
+
+                <label for="subscenario-select"><b>Sottoscenario:</b></label>
+                <select id="subscenario-select"></select>
+
+                <div id="symbol-list"></div>
+
+                <div class="edit-only-box locked" id="draw-tools-box" style="margin-top:8px; padding-top:6px; border-top:1px solid #e2e8f0;">
+                    <div style="font-size:11px; font-weight:bold; margin-bottom:4px;">Disegno Libero e Scritte:</div>
+                    <div style="display:flex; gap:6px; align-items:center;">
+                        <input type="color" id="draw-color-input" value="#dc2626" style="width:42px; height:28px; padding:1px;">
+                        <input type="text" id="draw-label-input" placeholder="Testo scritta su mappa..." style="flex:1; margin:0;">
+                    </div>
+                    <div class="draw-grid">
+                        <button type="button" class="draw-tool-btn" id="btn-draw-line">&#9585; Linea</button>
+                        <button type="button" class="draw-tool-btn" id="btn-draw-rect">&#9633; Rettangolo</button>
+                        <button type="button" class="draw-tool-btn" id="btn-draw-circle">&#9711; Cerchio</button>
+                        <button type="button" class="draw-tool-btn" id="btn-draw-triangle">&#9651; Triangolo</button>
+                        <button type="button" class="draw-tool-btn" id="btn-draw-text" style="grid-column: span 2; background:#eff6ff; border-color:#2563eb; color:#1d4ed8;">&#9998; Inserisci Scritta</button>
+                    </div>
+                    <div id="draw-hint" class="event-meta" style="margin-top:4px;">Selezioni uno strumento per disegnare.</div>
+                    <button type="button" class="small-btn" id="btn-draw-cancel" style="display:none; width:100%; margin-top:4px; background:#b91c1c; color:#fff;">Annulla Disegno</button>
                 </div>
             </div>
         </details>
 
-        <details class="acc-section" id="acc-events">
-            <summary><span>Eventi Online (Condivisi)</span></summary>
+        <!-- 4. MAPPE E STRATI (SEMPRE DISPONIBILE, CHIUSO DI DEFAULT) -->
+        <details class="acc-section" id="acc-wms">
+            <summary><span>Mappe e Strati (Geoportale / GeoJSON)</span></summary>
             <div class="acc-body">
-                <div style="display:flex; align-items:center; justify-content:space-between; gap:4px;">
-                    <span id="cloud-sync-status" class="event-meta">Connessione all'archivio online...</span>
-                    <button type="button" class="small-btn" id="btn-cloud-sync" style="background:#0369a1; color:#fff;">Aggiorna</button>
-                </div>
-                <select id="event-folder-filter" style="margin-top:4px;">
-                    <option value="ALL">Tutte le cartelle</option>
-                </select>
-                <select id="event-select" style="margin-top:4px;">
-                    <option value="">-- Seleziona un evento online --</option>
-                </select>
-                <div id="event-active-info" class="event-meta">Nessun evento caricato.</div>
-                <div id="operator-event-bar" style="margin-top:5px; display:none;">
-                    <button type="button" class="action-btn" id="btn-event-new" style="background:#0369a1; margin-bottom:5px;">+ Crea Nuovo Evento Pulito</button>
-                </div>
-                <div class="edit-only-box locked" id="event-edit-controls" style="margin-top:4px;">
-                    <input type="text" id="event-title-input" placeholder="Titolo evento (es. Esercitazione Corteno)..." style="margin-bottom:4px;">
-                    <select id="event-type-select" style="margin-bottom:4px;">
-                        <option value="">-- Scelta obbligatoria: Reale o Test/Prova --</option>
-                        <option value="TEST">TEST / PROVA</option>
-                        <option value="REAL">EVENTO REALE (protetto da password)</option>
-                    </select>
-                    <select id="event-folder-select" style="margin-bottom:4px;">
-                        <option value="">-- Seleziona cartella --</option>
-                    </select>
-                    <div style="display:flex; gap:4px; margin-bottom:4px;">
-                        <input type="text" id="new-folder-input" placeholder="Nuova cartella..." style="flex:1; margin:0;">
-                        <button type="button" class="small-btn" id="btn-create-folder" style="background:#0369a1; color:#fff;">+ Cartella</button>
+                <div id="wms-layers-list"></div>
+            </div>
+        </details>
+
+        <!-- 5. INTERVENTI E SQUADRE (DIARIO CONDIVISO) -->
+        <details class="acc-section" id="acc-interventi">
+            <summary><span>Interventi e Note Squadre</span></summary>
+            <div class="acc-body">
+                <div id="cloud-collab-box" style="display:none;">
+                    <div id="cloud-entries-list" style="max-height:130px; overflow-y:auto;"></div>
+                    <div class="edit-only-box locked" id="cloud-entry-add-box" style="margin-top:5px;">
+                        <input type="text" id="cloud-entry-input" placeholder="Aggiornamento squadra / nota...">
+                        <button type="button" class="small-btn" id="btn-cloud-add-entry" style="width:100%; background:#0f766e; color:#fff;">Invia Nota Online</button>
                     </div>
-                    <input type="password" id="event-pwd-input" placeholder="Password dedicata a questo evento..." style="margin-bottom:4px;">
-                    <div style="display:flex; gap:4px;">
-                        <button type="button" class="small-btn" id="btn-event-save" style="flex:1; background:#15803d; color:#fff;">Salva Online</button>
-                        <button type="button" class="small-btn" id="btn-event-del" style="background:#b91c1c; color:#fff;">Chiudi / Rimuovi</button>
-                    </div>
+                    <details style="margin-top:6px; font-size:10px;">
+                        <summary style="cursor:pointer; color:#64748b;">Cronologia modifiche</summary>
+                        <div id="cloud-history-list" style="max-height:80px; overflow-y:auto; margin-top:3px;"></div>
+                    </details>
                 </div>
-                <div style="display:flex; gap:4px; margin-top:5px;">
+                <div id="cloud-collab-empty" class="event-meta">Selezioni un evento per vedere le note delle squadre.</div>
+            </div>
+        </details>
+
+        <!-- 6. POSIZIONI GPS E CONDIVISIONE (COMPARE SOLO PER GLI OPERATORI) -->
+        <details class="acc-section operator-only-section" id="acc-gps" style="display:none;">
+            <summary><span>GPS e Invito Operatori</span></summary>
+            <div class="acc-body">
+                <div id="gps-status" class="gps-share-box">GPS non ancora rilevato.</div>
+                <div id="live-gps-summary" class="event-meta">Operatori in movimento: nessuno rilevato.</div>
+                <div style="display:flex; gap:4px; margin-top:4px;">
+                    <button type="button" class="small-btn" id="btn-gps-locate" style="flex:1; background:#0369a1; color:#fff;">Rileva GPS</button>
+                    <button type="button" class="small-btn" id="btn-gps-live-toggle" style="flex:1; background:#0f766e; color:#fff;">Avvia GPS Live</button>
+                </div>
+                <div style="display:flex; gap:4px; margin-top:4px;">
+                    <button type="button" class="small-btn" id="btn-gps-share" style="flex:1; background:#15803d; color:#fff;">Link Posizione</button>
+                    <button type="button" class="small-btn" id="btn-invite-event" style="flex:1; background:#7c3aed; color:#fff;">Link Evento</button>
+                </div>
+                <div id="gps-link-box" class="gps-coords-line" style="display:none;"></div>
+            </div>
+        </details>
+
+        <!-- 7. ALTRE OPZIONI BACKUP JSON (COMPARE SOLO PER GLI OPERATORI) -->
+        <details class="acc-section operator-only-section" id="acc-backup" style="display:none;">
+            <summary><span>Backup File (Esporta / Importa JSON)</span></summary>
+            <div class="acc-body">
+                <div style="display:flex; gap:4px;">
                     <button type="button" class="small-btn" id="btn-event-export" style="flex:1; background:#334155; color:#fff;">Esporta JSON</button>
                     <button type="button" class="small-btn" id="btn-event-import" style="flex:1; background:#475569; color:#fff;">Importa JSON</button>
                     <input type="file" id="event-import-file" accept=".json,application/json" style="display:none;">
@@ -166,99 +316,10 @@
             </div>
         </details>
 
-        <details class="acc-section" id="acc-gps">
-            <summary><span>Posizione GPS / Invito Operatori</span></summary>
-            <div class="acc-body">
-                <div id="gps-status" class="gps-share-box">GPS non ancora rilevato.</div>
-                <div id="live-gps-summary" class="event-meta">Operatori in movimento: nessuno rilevato.</div>
-                <div style="display:flex; gap:4px; margin-top:4px;">
-                    <button type="button" class="small-btn" id="btn-gps-locate" style="flex:1; background:#0369a1; color:#fff;">Aggiorna GPS</button>
-                    <button type="button" class="small-btn" id="btn-gps-share" style="flex:1; background:#15803d; color:#fff;">Copia Link Posizione</button>
-                </div>
-                <div style="display:flex; gap:4px; margin-top:4px;">
-                    <button type="button" class="small-btn" id="btn-invite-event" style="flex:1; background:#7c3aed; color:#fff;">Copia Link Invito Evento</button>
-                    <button type="button" class="small-btn" id="btn-gps-live-toggle" style="flex:1; background:#0f766e; color:#fff;">Avvia GPS Live</button>
-                </div>
-                <div id="gps-link-box" class="gps-coords-line" style="display:none;"></div>
-            </div>
-        </details>
-
-        <details class="acc-section" id="acc-wms">
-            <summary><span>Mappe Sovrapponibili (Geoportale / GeoJSON)</span></summary>
-            <div class="acc-body">
-                <div id="wms-layers-list"></div>
-            </div>
-        </details>
-
-        <details class="acc-section" id="acc-symbols" open>
-            <summary><span id="legend-header">Scenario e Legenda Simboli</span></summary>
-            <div class="acc-body">
-                <label for="scenario-select"><b>Scenario:</b></label>
-                <select id="scenario-select">
-                    <option value="SCENARIO_AIB">Scenario AIB - Incendi Boschivi</option>
-                    <option value="SCENARIO_IDRO">Scenario Idrogeologico / Frane e Alluvioni</option>
-                    <option value="SCENARIO_RICERCA">Scenario Ricerca e Soccorso</option>
-                    <option value="SCENARIO_LOGISTICA">Scenario Logistica e Assistenza Popolazione</option>
-                </select>
-
-                <label for="subscenario-select"><b>Sottoscenario:</b></label>
-                <select id="subscenario-select"></select>
-
-                <div id="symbol-list"></div>
-            </div>
-        </details>
-
-        <details class="acc-section" id="acc-draw">
-            <summary><span>Disegno Libero (Linee, Forme, Scritte)</span></summary>
-            <div class="acc-body edit-only-box locked" id="draw-tools-box">
-                <div style="display:flex; gap:6px; align-items:center;">
-                    <div style="flex:1;">
-                        <label style="font-size:11px; font-weight:bold;">Colore tratto / testo:</label>
-                        <input type="color" id="draw-color-input" value="#dc2626">
-                    </div>
-                    <div style="flex:2;">
-                        <label style="font-size:11px; font-weight:bold;">Etichetta / Scritta:</label>
-                        <input type="text" id="draw-label-input" placeholder="Testo da inserire sulla mappa...">
-                    </div>
-                </div>
-                <div class="draw-grid">
-                    <button type="button" class="draw-tool-btn" id="btn-draw-line">&#9585; Linea</button>
-                    <button type="button" class="draw-tool-btn" id="btn-draw-rect">&#9633; Quadrato / Rettangolo</button>
-                    <button type="button" class="draw-tool-btn" id="btn-draw-circle">&#9711; Cerchio</button>
-                    <button type="button" class="draw-tool-btn" id="btn-draw-triangle">&#9651; Triangolo</button>
-                    <button type="button" class="draw-tool-btn" id="btn-draw-text" style="grid-column: span 2; background:#eff6ff; border-color:#2563eb; color:#1d4ed8;">&#9998; Inserisci Scritta sulla Mappa</button>
-                </div>
-                <div id="draw-hint" class="event-meta" style="margin-top:5px;">Seleziona uno strumento sopra per disegnare sulla mappa.</div>
-                <button type="button" class="small-btn" id="btn-draw-cancel" style="display:none; width:100%; margin-top:4px; background:#b91c1c; color:#fff;">Annulla Disegno in Corso</button>
-            </div>
-        </details>
-
-        <details class="acc-section" id="acc-log">
-            <summary><span>Registro Azioni</span></summary>
-            <div class="acc-body">
-                <div id="log-container">Nessuna modifica registrata.</div>
-            </div>
-        </details>
-
-        <details class="acc-section" id="acc-interventi">
-            <summary><span>Interventi Operativi sull'Evento</span></summary>
-            <div class="acc-body">
-                <div id="cloud-collab-box" style="display:none;">
-                    <b>Interventi Operativi Registrati:</b>
-                    <div id="cloud-entries-list" style="max-height:120px; overflow-y:auto; margin-top:3px;"></div>
-                    <div class="edit-only-box locked" id="cloud-entry-add-box" style="margin-top:4px;">
-                        <input type="text" id="cloud-entry-input" placeholder="Aggiungi intervento / aggiornamento squadra...">
-                        <button type="button" class="small-btn" id="btn-cloud-add-entry" style="width:100%; background:#0f766e; color:#fff;">Registra Intervento Online</button>
-                    </div>
-                    <b style="display:block; margin-top:6px;">Cronologia Modifiche Altrui:</b>
-                    <div id="cloud-history-list" style="max-height:100px; overflow-y:auto; margin-top:2px;"></div>
-                </div>
-                <div id="cloud-collab-empty" class="event-meta">Seleziona o salva un evento online per visualizzare gli interventi operativi.</div>
-            </div>
-        </details>
+        <div id="log-container" style="display:none;"></div>
 
         <div class="legal-note">
-            <b>Nota informativa e d'uso:</b> applicazione cartografica di supporto operativo e formativo (SITAC — Mappe Operative). Non sostituisce i sistemi ufficiali di allertamento e comando.
+            <b>Nota d'uso:</b> supporto cartografico e formativo (SITAC — Mappe Operative). Non sostituisce i sistemi ufficiali di allertamento.
         </div>
     </div>
 </div>
@@ -312,10 +373,15 @@
     function setDiag(msg, isError) {
         const el = document.getElementById("diag-banner");
         if (!el) return;
-        el.textContent = msg;
-        el.style.background = isError ? "#fee2e2" : "#dcfce7";
-        el.style.color = isError ? "#991b1b" : "#166534";
-        el.style.borderColor = isError ? "#f87171" : "#4ade80";
+        if (isError) {
+            el.style.display = "block";
+            el.textContent = msg;
+            el.style.background = "#fee2e2";
+            el.style.color = "#991b1b";
+            el.style.borderColor = "#f87171";
+        } else {
+            el.style.display = "none";
+        }
     }
 
     function escapeHtml(str) {
@@ -433,27 +499,24 @@
         }
 
         const lockedReal = !currentEventIsTest && !isEventUnlocked(ev.id);
-        document.getElementById("event-title-input").value = lockedReal ? "" : (ev.title || "");
+        const cleanTitle = typeof cloud.cleanDisplayTitle === "function" ? cloud.cleanDisplayTitle(ev.title) : ev.title;
+        document.getElementById("event-title-input").value = lockedReal ? "" : (cleanTitle || "");
         document.getElementById("event-pwd-input").value = "";
 
         if (lockedReal) {
             document.getElementById("event-active-info").innerHTML =
-                "Evento <b>[REALE — PROTETTO]</b> in cartella <b>" + escapeHtml(currentEventFolder) + "</b>" +
-                "<br><span style='color:#b91c1c;font-weight:bold;'>Accesso negato senza password evento o password admin.</span>";
+                "<b>[REALE — PROTETTO]</b> • Cartella: <b>" + escapeHtml(currentEventFolder) + "</b>" +
+                "<br><span style='color:#b91c1c;font-weight:bold;'>Premi 'Sblocca' in alto per accedere.</span>";
             if (typeof cloud.refreshEventDropdown === "function") cloud.refreshEventDropdown(currentEventId);
             applyEditStateToUi();
             if (typeof gm.aggiornaMarkerOperatoriRemoti === "function") gm.aggiornaMarkerOperatoriRemoti();
             return;
         }
 
-        const lockInfo = currentEventPassword
-            ? (unlockedEventIds[ev.id] ? " (sbloccato)" : " (protetto da password)")
-            : (currentEventIsTest ? " (test/prova)" : " (senza password)");
         document.getElementById("event-active-info").innerHTML =
-            "Evento <b>" + (currentEventIsTest ? "[TEST/PROVA]" : "[REALE]") + "</b> <b>" + escapeHtml(ev.title) + "</b> &bull; Cartella: <b>" + escapeHtml(currentEventFolder) + "</b>" + escapeHtml(lockInfo) +
-            "<br>Aperto da: " + escapeHtml(ev.operator || "") +
-            (ev.authorEmail ? " (" + escapeHtml(ev.authorEmail) + ")" : "") +
-            (ev.role ? " &bull; " + escapeHtml(ev.role) : "");
+            "Cartella: <b>" + escapeHtml(currentEventFolder) + "</b> &bull; " +
+            (currentEventIsTest ? "Test/Prova" : "Evento Reale") +
+            (ev.operator ? " &bull; Da: " + escapeHtml(ev.operator) : "");
 
         if (ev.scenario && document.getElementById("scenario-select").querySelector('option[value="' + ev.scenario + '"]')) {
             document.getElementById("scenario-select").value = ev.scenario;
@@ -511,14 +574,8 @@
         });
         if (maxT > textLabelCounter) textLabelCounter = maxT;
 
-        const logBox = document.getElementById("log-container");
-        if (ev.logs && ev.logs.length > 0 && logBox) {
-            logBox.innerHTML = "";
-            ev.logs.forEach(function(line) {
-                logsRegistry.push(line);
-                logBox.innerHTML += line + "<br>";
-            });
-            logBox.scrollTop = logBox.scrollHeight;
+        if (Array.isArray(ev.logs)) {
+            ev.logs.forEach(function(line) { logsRegistry.push(line); });
         }
         if (typeof cloud.refreshEventDropdown === "function") cloud.refreshEventDropdown(currentEventId);
         applyEditStateToUi();
@@ -537,32 +594,53 @@
         const disegno = getDisegno();
         const gm = getGpsMeteo();
         isEditable = canEditCurrentEvent();
+
         const lockBtn = document.getElementById("btn-unlock-event");
+        const loginToggleBtn = document.getElementById("btn-toggle-login-box");
+        const logoutBtn = document.getElementById("btn-lock");
         const badge = document.getElementById("event-lock-badge");
         const statusEl = document.getElementById("status-lock");
-
         const opBar = document.getElementById("operator-event-bar");
+        const roNotice = document.getElementById("readonly-notice");
+
         if (opBar) opBar.style.display = operatorModeActive ? "block" : "none";
+        if (roNotice) roNotice.style.display = operatorModeActive ? "none" : "block";
+        if (loginToggleBtn) loginToggleBtn.style.display = operatorModeActive ? "none" : "inline-block";
+        if (logoutBtn) logoutBtn.style.display = operatorModeActive ? "inline-block" : "none";
+
+        document.querySelectorAll(".operator-only-section").forEach(function(el) {
+            el.style.display = operatorModeActive ? "block" : "none";
+        });
+	const accInterventi = document.getElementById("acc-interventi");
+        const hasEventUnlock = Boolean(currentEventId &&	unlockedEventIds[currentEventId]);
+        if (accInterventi) {
+            accInterventi.style.display = hasEventUnlock ? "block" : "none";
+        }
+
+        const needsUnlock = Boolean(currentEventId) && (
+            (!currentEventIsTest && !isEventUnlocked(currentEventId)) ||
+            (operatorModeActive && currentEventPassword && !isEventUnlocked(currentEventId))
+        );
+        if (lockBtn) lockBtn.style.display = needsUnlock ? "inline-block" : "none";
 
         if (!operatorModeActive) {
-            if (statusEl) statusEl.innerHTML = "Stato: <b>Sola Lettura Libera</b>";
-            if (lockBtn) lockBtn.style.display = (currentEventId && !currentEventIsTest && !isEventUnlocked(currentEventId)) ? "block" : "none";
-        } else if (!currentEventId) {
-            if (statusEl) statusEl.innerHTML = "Stato: <b>Nuovo Evento (Modifica Attiva)</b>";
-            if (badge) badge.textContent = "Creazione nuovo evento attiva.";
-            if (lockBtn) lockBtn.style.display = "none";
-        } else if (!currentEventIsTest && !isEventUnlocked(currentEventId)) {
-            if (statusEl) statusEl.innerHTML = "Stato: <b>Evento Reale Protetto</b>";
-            if (badge) badge.textContent = "Inserire password evento o admin per visualizzare/modificare.";
-            if (lockBtn) lockBtn.style.display = "block";
-        } else if (!currentEventPassword || unlockedEventIds[currentEventId]) {
-            if (statusEl) statusEl.innerHTML = "Stato: <b>Modifica Evento Sbloccata</b>";
-            if (badge) badge.textContent = currentEventPassword ? "Evento sbloccato." : "Evento aperto.";
-            if (lockBtn) lockBtn.style.display = "none";
+            if (statusEl) statusEl.innerHTML = "Stato: <b>Sola Lettura</b>";
+            if (badge) {
+                badge.style.display = needsUnlock ? "block" : "none";
+                badge.textContent = needsUnlock ? "Evento protetto da password" : "";
+            }
         } else {
-            if (statusEl) statusEl.innerHTML = "Stato: <b>Evento Protetto (Sola Lettura)</b>";
-            if (badge) badge.textContent = "Evento protetto da password dedicata.";
-            if (lockBtn) lockBtn.style.display = "block";
+            if (statusEl) {
+                statusEl.innerHTML = "Operatore: <b>" + escapeHtml(currentOperator) + "</b>";
+            }
+            if (badge) {
+                badge.style.display = "block";
+                badge.textContent = isEditable ? "Modifica attiva" : "Evento bloccato (premi Sblocca)";
+            }
+        }
+
+        if (!operatorModeActive && typeof cloud.toggleEventEditorPanel === "function") {
+            cloud.toggleEventEditorPanel(false);
         }
 
         document.querySelectorAll(".edit-only-box").forEach(function(el) {
@@ -602,9 +680,9 @@
     function promptUnlockCurrentEvent() {
         if (!currentEventId) {
             if (!operatorModeActive) {
-                alert("Apra il menu 'Stato', inserisca Nome/Qualifica e clicchi su 'Abilita Modalità Operatore'.");
-                const accAuth = document.getElementById("acc-auth");
-                if (accAuth) accAuth.open = true;
+                const loginBox = document.getElementById("login-area");
+                if (loginBox) loginBox.style.display = "block";
+                alert("Inserisca Nome/Qualifica e clicchi su 'Attiva Operatore'.");
                 return false;
             }
             applyEditStateToUi();
@@ -623,7 +701,6 @@
             return false;
         }
         unlockedEventIds[currentEventId] = true;
-        registraLog(okAdminPwd ? "Evento sbloccato con password amministratore." : "Evento sbloccato con password dedicata.");
         const cloud = getCloud();
         const list = typeof cloud.safeReadStorage === "function" ? cloud.safeReadStorage() : [];
         const found = list.find(function(ev) { return ev.id === currentEventId; });
@@ -640,8 +717,8 @@
         const email = document.getElementById("op-email-input").value.trim();
         const role = document.getElementById("op-role-input").value.trim() || "DOS / Responsabile";
         if (!nome) {
-            const accAuth = document.getElementById("acc-auth");
-            if (accAuth) accAuth.open = true;
+            const loginBox = document.getElementById("login-area");
+            if (loginBox) loginBox.style.display = "block";
             return alert("Inserire Nome e Cognome / Qualifica dell'operatore.");
         }
 
@@ -650,12 +727,8 @@
         currentOperatorRole = role;
         operatorModeActive = true;
 
-        document.getElementById("op-active-label").textContent = "Operatore: " + currentOperator;
-        document.getElementById("op-meta-label").textContent = (email ? email + " | " : "") + role;
         document.getElementById("login-area").style.display = "none";
-        document.getElementById("logout-area").style.display = "block";
         applyEditStateToUi();
-        registraLog("Modalita operatore attiva (" + role + ").");
         return true;
     }
 
@@ -663,27 +736,17 @@
         const disegno = getDisegno();
         if (typeof disegno.cancelActiveDraw === "function") disegno.cancelActiveDraw();
         if (typeof disegno.clearSelectedMarker === "function") disegno.clearSelectedMarker();
-        registraLog("Tornato in sola lettura libera.");
         operatorModeActive = false;
         isEditable = false;
         currentOperator = "";
-        document.getElementById("login-area").style.display = "block";
-        document.getElementById("logout-area").style.display = "none";
+        document.getElementById("login-area").style.display = "none";
         applyEditStateToUi();
     }
 
     function registraLog(testo) {
         const ora = new Date().toLocaleTimeString();
         const autore = currentOperator || "Consultazione";
-        const line = "[" + ora + "] <b>" + escapeHtml(autore) + ":</b> " + testo;
-        logsRegistry.push(line);
-        const box = document.getElementById("log-container");
-        if (!box) return;
-        if (box.textContent.indexOf("Nessuna modifica") !== -1) {
-            box.innerHTML = "";
-        }
-        box.innerHTML += line + "<br>";
-        box.scrollTop = box.scrollHeight;
+        logsRegistry.push("[" + ora + "] " + autore + ": " + testo);
     }
 
     function clearMapElements() {
@@ -706,8 +769,6 @@
         polyCounter = 0;
         textLabelCounter = 0;
         logsRegistry.length = 0;
-        const logBox = document.getElementById("log-container");
-        if (logBox) logBox.textContent = "Nessuna modifica registrata.";
     }
 
     window.SITAC_APP = {
@@ -802,6 +863,21 @@
             });
         }
 
+        document.getElementById("btn-toggle-login-box").addEventListener("click", function() {
+            const box = document.getElementById("login-area");
+            box.style.display = (box.style.display === "none") ? "block" : "none";
+        });
+        document.getElementById("btn-cancel-login").addEventListener("click", function() {
+            document.getElementById("login-area").style.display = "none";
+        });
+
+        document.getElementById("btn-toggle-event-settings").addEventListener("click", function() {
+            if (typeof cloud.toggleEventEditorPanel === "function") cloud.toggleEventEditorPanel();
+        });
+        document.getElementById("btn-close-event-settings").addEventListener("click", function() {
+            if (typeof cloud.toggleEventEditorPanel === "function") cloud.toggleEventEditorPanel(false);
+        });
+
         document.getElementById("event-folder-filter").addEventListener("change", function() {
             if (typeof cloud.refreshEventDropdown === "function") cloud.refreshEventDropdown(currentEventId);
         });
@@ -838,6 +914,7 @@
             if (gEmail) document.getElementById("op-email-input").value = gEmail;
             if (gRole) document.getElementById("op-role-input").value = gRole;
             document.getElementById("entry-gate").style.display = "none";
+            applyEditStateToUi();
             if (map) map.invalidateSize();
         });
 
@@ -938,7 +1015,6 @@
                 });
             }
             if (inp) inp.value = "";
-            registraLog("Inserita scritta su mappa: " + txt.trim());
         });
 
         if (typeof disegno.populateSubscenarios === "function") disegno.populateSubscenarios();
@@ -946,9 +1022,10 @@
         if (typeof disegno.renderOverlayControls === "function") disegno.renderOverlayControls();
         if (typeof cloud.refreshFolderDropdowns === "function") cloud.refreshFolderDropdowns("");
         if (typeof cloud.refreshEventDropdown === "function") cloud.refreshEventDropdown("");
+        applyEditStateToUi();
 
         if (typeof L === "undefined") {
-            setDiag("Legenda e layer pronti | Mappa offline (Leaflet non raggiungibile)", true);
+            setDiag("Mappa offline (Leaflet non raggiungibile)", true);
             return;
         }
 
@@ -1044,8 +1121,6 @@
                     if (btnTb) btnTb.textContent = "Apri Barra";
                 }
             }
-
-            setDiag("Sistema pronto | Eventi + 4 Scenari + Disegno + GPS", false);
         } catch (err) {
             setDiag("Errore mappa: " + err.message, true);
         }
