@@ -1,4 +1,4 @@
-const CACHE_NAME = 'sitac-mappe-operative-v2';
+const CACHE_NAME = 'sitac-mappe-operative-V1.30';
 
 const CORE_ASSETS = [
   './',
