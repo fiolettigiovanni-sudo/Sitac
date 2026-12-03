@@ -262,133 +262,191 @@
         });
     }
 
+    function classifyOverlayConfig(cfg) {
+        const hay = (String(cfg.id || "") + " " + String(cfg.label || "")).toLowerCase();
+        if (hay.indexOf("ctr") !== -1) {
+            return { macro: "CTR", valle: null };
+        }
+        if (hay.indexOf("aib") !== -1 || hay.indexOf("acqua") !== -1 || hay.indexOf("viabilit") !== -1 || hay.indexOf("linee") !== -1 || hay.indexOf("incendi") !== -1) {
+            return { macro: "AIB", valle: "AIB Vallecamonica" };
+        }
+        return { macro: "PAI", valle: null };
+    }
+
+    function createLayerItemElement(cfg) {
+        const item = document.createElement("div");
+        item.className = "layer-item";
+        item.style.cssText = "padding:4px 0; border-bottom:1px solid #e2e8f0;";
+        item.innerHTML =
+            '<div class="layer-top">' +
+                '<label><input type="checkbox" id="wms-chk-' + cfg.id + '"' + (cfg.defaultOn ? ' checked' : '') + '> ' + escapeHtml(cfg.label) + '</label>' +
+            '</div>' +
+            '<div class="layer-op-row">' +
+                '<span>Opacita: <b id="wms-op-val-' + cfg.id + '">' + Math.round(cfg.defaultOpacity * 100) + '%</b></span>' +
+                '<input type="range" id="wms-op-' + cfg.id + '" min="0.1" max="1" step="0.05" value="' + cfg.defaultOpacity + '">' +
+            '</div>';
+
+        const chk = item.querySelector("#wms-chk-" + cfg.id);
+        const rng = item.querySelector("#wms-op-" + cfg.id);
+        const valSpan = item.querySelector("#wms-op-val-" + cfg.id);
+
+        const applyOverlayOpacity = function(layer, op) {
+            if (!layer) return;
+            if (typeof layer.setOpacity === "function") {
+                layer.setOpacity(op);
+            } else if (typeof layer.setStyle === "function") {
+                layer.setStyle({ opacity: op, fillOpacity: Math.min(0.65, op * 0.45) });
+            }
+        };
+
+        chk.addEventListener("change", function() {
+            const map = getMap();
+            const app = getApp();
+            const overlayRegistry = typeof app.getOverlayRegistry === "function" ? app.getOverlayRegistry() : {};
+            if (!map || typeof L === "undefined") return;
+            const opVal = parseFloat(rng.value) || cfg.defaultOpacity;
+
+            if (this.checked) {
+                if (cfg.type === "geojson") {
+                    if (!overlayRegistry[cfg.id]) {
+                        fetch(cfg.url + "?t=" + Date.now())
+                            .then(function(r) {
+                                if (!r.ok) throw new Error("HTTP " + r.status);
+                                return r.json();
+                            })
+                            .then(function(gj) {
+                                if (!chk.checked) return;
+                                const geoLayer = L.geoJSON(gj, {
+                                    style: function() {
+                                        return {
+                                            color: cfg.color || "#dc2626",
+                                            weight: 2,
+                                            opacity: opVal,
+                                            fillColor: cfg.fillColor || cfg.color || "#ef4444",
+                                            fillOpacity: Math.min(0.65, opVal * 0.45)
+                                        };
+                                    },
+                                    onEachFeature: function(feature, lyr) {
+                                        const props = feature && feature.properties ? feature.properties : {};
+                                        const keys = Object.keys(props).slice(0, 6);
+                                        const rows = keys.map(function(k) {
+                                            return "<b>" + escapeHtml(k) + ":</b> " + escapeHtml(props[k]);
+                                        }).join("<br>");
+                                        lyr.bindPopup("<div style='font-size:11px;'><b>" + escapeHtml(cfg.label) + "</b>" + (rows ? "<br>" + rows : "") + "</div>");
+                                    }
+                                });
+                                overlayRegistry[cfg.id] = geoLayer;
+                                geoLayer.addTo(map);
+                                if (typeof app.registraLog === "function") {
+                                    app.registraLog("Caricato GeoJSON: " + cfg.label);
+                                }
+                            })
+                            .catch(function(err) {
+                                if (typeof app.registraLog === "function") {
+                                    app.registraLog("Errore GeoJSON " + cfg.label + " (" + cfg.url + "): " + err.message);
+                                }
+                            });
+                    } else {
+                        applyOverlayOpacity(overlayRegistry[cfg.id], opVal);
+                        overlayRegistry[cfg.id].addTo(map);
+                        if (typeof app.registraLog === "function") {
+                            app.registraLog("Attivato layer: " + cfg.label);
+                        }
+                    }
+                    return;
+                }
+
+                if (!overlayRegistry[cfg.id]) {
+                    overlayRegistry[cfg.id] = L.tileLayer.wms(cfg.url, {
+                        layers: cfg.wmsLayers || "0",
+                        styles: "",
+                        format: "image/png",
+                        transparent: true,
+                        version: "1.3.0",
+                        crs: L.CRS.EPSG3857,
+                        opacity: opVal,
+                        attribution: cfg.attribution || "Geoportale Lombardia"
+                    });
+                    overlayRegistry[cfg.id].on("tileerror", function() {
+                        if (typeof app.registraLog === "function") {
+                            app.registraLog("Avviso: layer " + cfg.label + " non disponibile o bloccato dal server.");
+                        }
+                    });
+                }
+                applyOverlayOpacity(overlayRegistry[cfg.id], opVal);
+                overlayRegistry[cfg.id].addTo(map);
+                if (typeof app.registraLog === "function") {
+                    app.registraLog("Attivato layer: " + cfg.label);
+                }
+            } else if (overlayRegistry[cfg.id]) {
+                map.removeLayer(overlayRegistry[cfg.id]);
+                if (typeof app.registraLog === "function") {
+                    app.registraLog("Disattivato layer: " + cfg.label);
+                }
+            }
+        });
+
+        rng.addEventListener("input", function() {
+            const app = getApp();
+            const overlayRegistry = typeof app.getOverlayRegistry === "function" ? app.getOverlayRegistry() : {};
+            const op = parseFloat(this.value) || 0.7;
+            valSpan.textContent = Math.round(op * 100) + "%";
+            applyOverlayOpacity(overlayRegistry[cfg.id], op);
+        });
+
+        return item;
+    }
+
+    function createGroupDetails(title, openByDefault, isSubgroup) {
+        const det = document.createElement("details");
+        det.className = isSubgroup ? "layer-sub-group" : "layer-macro-group";
+        det.open = Boolean(openByDefault);
+        det.style.cssText = isSubgroup
+            ? "margin:4px 0; border:1px solid #e2e8f0; border-radius:4px; background:#ffffff; padding:3px 6px;"
+            : "margin-bottom:6px; border:1px solid #cbd5e1; border-radius:5px; background:#f8fafc; padding:4px 6px;";
+
+        const sum = document.createElement("summary");
+        sum.style.cssText = isSubgroup
+            ? "cursor:pointer; font-size:11px; font-weight:600; color:#1e293b; padding:2px 0;"
+            : "cursor:pointer; font-size:11px; font-weight:700; color:#0f172a; padding:2px 0;";
+        sum.textContent = title;
+        det.appendChild(sum);
+
+        const body = document.createElement("div");
+        body.style.cssText = "margin-top:4px; padding-left:4px;";
+        det.appendChild(body);
+
+        return { details: det, body: body };
+    }
+
     function renderOverlayControls() {
         const container = document.getElementById("wms-layers-list");
         const configs = getConfig().OVERLAY_CONFIGS || [];
         if (!container) return;
         container.innerHTML = "";
 
+        const ctrGrp = createGroupDetails("1. CTR", false, false);
+        const paiGrp = createGroupDetails("2. Rischi Territoriali e PAI", false, false);
+        const aibGrp = createGroupDetails("3. AIB", false, false);
+        const vcSub = createGroupDetails("AIB Vallecamonica", false, true);
+
+        aibGrp.body.appendChild(vcSub.details);
+
         configs.forEach(function(cfg) {
-            const item = document.createElement("div");
-            item.className = "layer-item";
-            item.innerHTML =
-                '<div class="layer-top">' +
-                    '<label><input type="checkbox" id="wms-chk-' + cfg.id + '"' + (cfg.defaultOn ? ' checked' : '') + '> ' + escapeHtml(cfg.label) + '</label>' +
-                '</div>' +
-                '<div class="layer-op-row">' +
-                    '<span>Opacita: <b id="wms-op-val-' + cfg.id + '">' + Math.round(cfg.defaultOpacity * 100) + '%</b></span>' +
-                    '<input type="range" id="wms-op-' + cfg.id + '" min="0.1" max="1" step="0.05" value="' + cfg.defaultOpacity + '">' +
-                '</div>';
-            container.appendChild(item);
-
-            const chk = item.querySelector("#wms-chk-" + cfg.id);
-            const rng = item.querySelector("#wms-op-" + cfg.id);
-            const valSpan = item.querySelector("#wms-op-val-" + cfg.id);
-
-            const applyOverlayOpacity = function(layer, op) {
-                if (!layer) return;
-                if (typeof layer.setOpacity === "function") {
-                    layer.setOpacity(op);
-                } else if (typeof layer.setStyle === "function") {
-                    layer.setStyle({ opacity: op, fillOpacity: Math.min(0.65, op * 0.45) });
-                }
-            };
-
-            chk.addEventListener("change", function() {
-                const map = getMap();
-                const app = getApp();
-                const overlayRegistry = typeof app.getOverlayRegistry === "function" ? app.getOverlayRegistry() : {};
-                if (!map || typeof L === "undefined") return;
-                const opVal = parseFloat(rng.value) || cfg.defaultOpacity;
-
-                if (this.checked) {
-                    if (cfg.type === "geojson") {
-                        if (!overlayRegistry[cfg.id]) {
-                            fetch(cfg.url + "?t=" + Date.now())
-                                .then(function(r) {
-                                    if (!r.ok) throw new Error("HTTP " + r.status);
-                                    return r.json();
-                                })
-                                .then(function(gj) {
-                                    if (!chk.checked) return;
-                                    const geoLayer = L.geoJSON(gj, {
-                                        style: function() {
-                                            return {
-                                                color: cfg.color || "#dc2626",
-                                                weight: 2,
-                                                opacity: opVal,
-                                                fillColor: cfg.fillColor || cfg.color || "#ef4444",
-                                                fillOpacity: Math.min(0.65, opVal * 0.45)
-                                            };
-                                        },
-                                        onEachFeature: function(feature, lyr) {
-                                            const props = feature && feature.properties ? feature.properties : {};
-                                            const keys = Object.keys(props).slice(0, 6);
-                                            const rows = keys.map(function(k) {
-                                                return "<b>" + escapeHtml(k) + ":</b> " + escapeHtml(props[k]);
-                                            }).join("<br>");
-                                            lyr.bindPopup("<div style='font-size:11px;'><b>" + escapeHtml(cfg.label) + "</b>" + (rows ? "<br>" + rows : "") + "</div>");
-                                        }
-                                    });
-                                    overlayRegistry[cfg.id] = geoLayer;
-                                    geoLayer.addTo(map);
-                                    if (typeof app.registraLog === "function") {
-                                        app.registraLog("Caricato GeoJSON: " + cfg.label);
-                                    }
-                                })
-                                .catch(function(err) {
-                                    if (typeof app.registraLog === "function") {
-                                        app.registraLog("Errore GeoJSON " + cfg.label + " (" + cfg.url + "): " + err.message);
-                                    }
-                                });
-                        } else {
-                            applyOverlayOpacity(overlayRegistry[cfg.id], opVal);
-                            overlayRegistry[cfg.id].addTo(map);
-                            if (typeof app.registraLog === "function") {
-                                app.registraLog("Attivato layer: " + cfg.label);
-                            }
-                        }
-                        return;
-                    }
-
-                    if (!overlayRegistry[cfg.id]) {
-                        overlayRegistry[cfg.id] = L.tileLayer.wms(cfg.url, {
-                            layers: cfg.wmsLayers || "0",
-                            styles: "",
-                            format: "image/png",
-                            transparent: true,
-                            version: "1.3.0",
-                            crs: L.CRS.EPSG3857,
-                            opacity: opVal,
-                            attribution: cfg.attribution || "Geoportale Lombardia"
-                        });
-                        overlayRegistry[cfg.id].on("tileerror", function() {
-                            if (typeof app.registraLog === "function") {
-                                app.registraLog("Avviso: layer " + cfg.label + " non disponibile o bloccato dal server.");
-                            }
-                        });
-                    }
-                    applyOverlayOpacity(overlayRegistry[cfg.id], opVal);
-                    overlayRegistry[cfg.id].addTo(map);
-                    if (typeof app.registraLog === "function") {
-                        app.registraLog("Attivato layer: " + cfg.label);
-                    }
-                } else if (overlayRegistry[cfg.id]) {
-                    map.removeLayer(overlayRegistry[cfg.id]);
-                    if (typeof app.registraLog === "function") {
-                        app.registraLog("Disattivato layer: " + cfg.label);
-                    }
-                }
-            });
-
-            rng.addEventListener("input", function() {
-                const app = getApp();
-                const overlayRegistry = typeof app.getOverlayRegistry === "function" ? app.getOverlayRegistry() : {};
-                const op = parseFloat(this.value) || 0.7;
-                valSpan.textContent = Math.round(op * 100) + "%";
-                applyOverlayOpacity(overlayRegistry[cfg.id], op);
-            });
+            const info = classifyOverlayConfig(cfg);
+            const row = createLayerItemElement(cfg);
+            if (info.macro === "CTR") {
+                ctrGrp.body.appendChild(row);
+            } else if (info.macro === "AIB") {
+                vcSub.body.appendChild(row);
+            } else {
+                paiGrp.body.appendChild(row);
+            }
         });
+
+        container.appendChild(ctrGrp.details);
+        container.appendChild(paiGrp.details);
+        container.appendChild(aibGrp.details);
     }
 
     function buildSymbolGraphicHtml(sym, stato, scale, stretchX, stretchY, rot) {
