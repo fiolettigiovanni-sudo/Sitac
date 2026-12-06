@@ -371,6 +371,58 @@
                     return;
                 }
 
+                if (cfg.type === "arcgis_mapserver") {
+                    if (!overlayRegistry[cfg.id]) {
+                        const baseUrl = String(cfg.url || "").replace(/\/+$/, "");
+                        const ArcgisExportLayer = L.GridLayer.extend({
+                            createTile: function(coords, done) {
+                                const tile = document.createElement("img");
+                                tile.alt = "";
+                                const tileSize = this.getTileSize();
+                                const nwPoint = coords.multiplyBy(tileSize.x);
+                                const sePoint = nwPoint.add([tileSize.x, tileSize.y]);
+                                const nw = map.unproject(nwPoint, coords.z);
+                                const se = map.unproject(sePoint, coords.z);
+                                const p1 = L.CRS.EPSG3857.project(nw);
+                                const p2 = L.CRS.EPSG3857.project(se);
+                                const minX = Math.min(p1.x, p2.x);
+                                const maxX = Math.max(p1.x, p2.x);
+                                const minY = Math.min(p1.y, p2.y);
+                                const maxY = Math.max(p1.y, p2.y);
+                                const bbox = [minX, minY, maxX, maxY].join(",");
+                                const params = new URLSearchParams({
+                                    f: "image",
+                                    format: "png32",
+                                    transparent: "true",
+                                    bbox: bbox,
+                                    bboxSR: "3857",
+                                    imageSR: "3857",
+                                    size: tileSize.x + "," + tileSize.y
+                                });
+                                tile.onload = function() { done(null, tile); };
+                                tile.onerror = function() {
+                                    if (typeof app.registraLog === "function") {
+                                        app.registraLog("Avviso: layer " + cfg.label + " non disponibile o bloccato dal server.");
+                                    }
+                                    done(null, tile);
+                                };
+                                tile.src = baseUrl + "/export?" + params.toString();
+                                return tile;
+                            }
+                        });
+                        overlayRegistry[cfg.id] = new ArcgisExportLayer({
+                            opacity: opVal,
+                            attribution: cfg.attribution || "Geoportale Lombardia"
+                        });
+                    }
+                    applyOverlayOpacity(overlayRegistry[cfg.id], opVal);
+                    overlayRegistry[cfg.id].addTo(map);
+                    if (typeof app.registraLog === "function") {
+                        app.registraLog("Attivato layer: " + cfg.label);
+                    }
+                    return;
+                }
+
                 if (!overlayRegistry[cfg.id]) {
                     overlayRegistry[cfg.id] = L.tileLayer.wms(cfg.url, {
                         layers: cfg.wmsLayers || "0",

@@ -65,6 +65,15 @@
             defaultOpacity: 0.70
         },
         {
+            id: "pgra_vigente_lombardia",
+            label: "PGRA Vigente (tutti gli strati) — Lombardia",
+            attribution: "Geoportale Lombardia / PGRA",
+            type: "arcgis_mapserver",
+            url: "https://www.cartografia.servizirl.it/expo/rest/services/gpt/direttiva_alluvioni_2026/MapServer",
+            defaultOn: false,
+            defaultOpacity: 0.70
+        },
+        {
             id: "aib_acqua",
             label: "AIB Vallecamonica — Punti acqua, idranti e vasche",
             attribution: "CM Valle Camonica / AIB",
