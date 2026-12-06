@@ -30,6 +30,7 @@
     };
 
     const AIB_WMS_URL = "https://gis.dw-cmvc.neratech.cloud/ows/?MAP=/io/projects/05.anticendio_boschivo/dwh_antincendio_boschivo.qgz";
+    const PGRA_MAPSERVER_URL = "https://www.cartografia.servizirl.it/expo/rest/services/gpt/direttiva_alluvioni_2026/MapServer";
 
     const OVERLAY_CONFIGS = [
         {
@@ -65,13 +66,50 @@
             defaultOpacity: 0.70
         },
         {
-            id: "pgra_vigente_lombardia",
-            label: "PGRA Vigente (tutti gli strati) — Lombardia",
+            id: "pgra_pericolosita_lombardia",
+            label: "PGRA — Pericolosita idraulica",
+            subgroup: "PGRA Vigente — Sottocategorie",
             attribution: "Geoportale Lombardia / PGRA",
             type: "arcgis_mapserver",
-            url: "https://www.cartografia.servizirl.it/expo/rest/services/gpt/direttiva_alluvioni_2026/MapServer",
+            url: PGRA_MAPSERVER_URL,
             defaultOn: false,
-            defaultOpacity: 0.70
+            defaultOpacity: 0.70,
+            legendItems: [
+                { color: "#1d4ed8", label: "P3 / Alta probabilita (frequente)" },
+                { color: "#0284c7", label: "P2 / Media probabilita (poco frequente)" },
+                { color: "#38bdf8", label: "P1 / Bassa probabilita (scarsa)" }
+            ]
+        },
+        {
+            id: "pgra_rischio_esposti_lombardia",
+            label: "PGRA — Rischio ed elementi esposti",
+            subgroup: "PGRA Vigente — Sottocategorie",
+            attribution: "Geoportale Lombardia / PGRA",
+            type: "arcgis_mapserver",
+            url: PGRA_MAPSERVER_URL,
+            defaultOn: false,
+            defaultOpacity: 0.70,
+            legendItems: [
+                { color: "#991b1b", label: "R4 / Rischio molto elevato" },
+                { color: "#dc2626", label: "R3 / Rischio elevato" },
+                { color: "#f97316", label: "R2 / Rischio medio" },
+                { color: "#eab308", label: "R1 / Rischio moderato" }
+            ]
+        },
+        {
+            id: "pgra_tutti_strati_lombardia",
+            label: "PGRA — Tutti gli strati completi",
+            subgroup: "PGRA Vigente — Sottocategorie",
+            attribution: "Geoportale Lombardia / PGRA",
+            type: "arcgis_mapserver",
+            url: PGRA_MAPSERVER_URL,
+            defaultOn: false,
+            defaultOpacity: 0.65,
+            legendItems: [
+                { color: "#1d4ed8", label: "Fasce / Pericolosita alluvioni" },
+                { color: "#dc2626", label: "Rischio / Elementi esposti" },
+                { color: "#475569", label: "Ambiti / Reti / Limiti PGRA" }
+            ]
         },
         {
             id: "aib_acqua",

@@ -13,6 +13,9 @@
     let activeLineVertexUid = null;
     const elevationCache = {};
 
+    const activeLegendLayers = {};
+    let legendControl = null;
+
     function getApp() {
         return window.SITAC_APP || {};
     }
@@ -39,7 +42,17 @@
 
     function isEditable() {
         const app = getApp();
-        return typeof app.getIsEditable === "function" ? app.getIsEditable() : false;
+        if (typeof app.getIsEditable === "function" && app.getIsEditable()) {
+            return true;
+        }
+        if (typeof app.getOperatorModeActive === "function" && app.getOperatorModeActive()) {
+            return true;
+        }
+        const statusEl = document.getElementById("operator-status") || document.getElementById("stato-badge");
+        if (statusEl && /operatore|modifica|attivo/i.test(statusEl.textContent || "") && !/sola lettura/i.test(statusEl.textContent || "")) {
+            return true;
+        }
+        return false;
     }
 
     function getZoomScaleFactor(entry) {
@@ -280,12 +293,84 @@
     function classifyOverlayConfig(cfg) {
         const hay = (String(cfg.id || "") + " " + String(cfg.label || "")).toLowerCase();
         if (hay.indexOf("ctr") !== -1) {
-            return { macro: "CTR", valle: null };
+            return { macro: "CTR", subgroup: null };
         }
         if (hay.indexOf("aib") !== -1 || hay.indexOf("acqua") !== -1 || hay.indexOf("viabilit") !== -1 || hay.indexOf("linee") !== -1 || hay.indexOf("incendi") !== -1) {
-            return { macro: "AIB", valle: "AIB Vallecamonica" };
+            return { macro: "AIB", subgroup: "AIB Vallecamonica" };
         }
-        return { macro: "PAI", valle: null };
+        return { macro: "PAI", subgroup: cfg.subgroup || null };
+    }
+
+    function ensureLegendControl() {
+        const map = getMap();
+        if (!map || typeof L === "undefined") return null;
+        if (!legendControl) {
+            legendControl = L.control({ position: "bottomleft" });
+            legendControl.onAdd = function() {
+                const div = L.DomUtil.create("div", "sitac-pgra-legend");
+                div.style.cssText = "background:rgba(255,255,255,0.95); border:1px solid #94a3b8; border-radius:6px; padding:7px 9px; font-size:11px; color:#0f172a; max-width:250px; box-shadow:0 2px 6px rgba(15,23,42,0.18); display:none;";
+                L.DomEvent.disableClickPropagation(div);
+                L.DomEvent.disableScrollPropagation(div);
+                return div;
+            };
+            legendControl.addTo(map);
+        }
+        return legendControl;
+    }
+
+    function refreshLegendWidget() {
+        const ctrl = ensureLegendControl();
+        if (!ctrl || !ctrl._container) return;
+        const box = ctrl._container;
+        const activeIds = Object.keys(activeLegendLayers).filter(function(k) {
+            return Boolean(activeLegendLayers[k]);
+        });
+
+        if (activeIds.length === 0) {
+            box.style.display = "none";
+            box.innerHTML = "";
+            return;
+        }
+
+        const configs = getConfig().OVERLAY_CONFIGS || [];
+        let rowsHtml = "";
+        activeIds.forEach(function(id) {
+            const cfg = configs.find(function(c) { return c.id === id; });
+            if (!cfg || !Array.isArray(cfg.legendItems) || cfg.legendItems.length === 0) return;
+            rowsHtml += '<div style="margin-bottom:5px;">' +
+                '<div style="font-weight:700; color:#1e293b; margin-bottom:2px;">' + escapeHtml(cfg.label) + '</div>';
+            cfg.legendItems.forEach(function(item) {
+                rowsHtml += '<div style="display:flex; align-items:center; gap:6px; margin:2px 0;">' +
+                    '<span style="display:inline-block; width:13px; height:13px; border-radius:2px; border:1px solid rgba(15,23,42,0.25); background:' + escapeHtml(item.color) + '; flex-shrink:0;"></span>' +
+                    '<span style="font-size:10.5px; color:#334155; line-height:1.2;">' + escapeHtml(item.label) + '</span>' +
+                '</div>';
+            });
+            rowsHtml += '</div>';
+        });
+
+        if (!rowsHtml) {
+            box.style.display = "none";
+            box.innerHTML = "";
+            return;
+        }
+
+        box.innerHTML =
+            '<div style="display:flex; align-items:center; justify-content:space-between; border-bottom:1px solid #e2e8f0; padding-bottom:3px; margin-bottom:5px;">' +
+                '<b style="font-size:11px; color:#0f172a;">Legenda PGRA</b>' +
+                '<button type="button" id="btn-toggle-pgra-legend-body" style="border:none; background:transparent; color:#0369a1; font-size:10px; font-weight:700; cursor:pointer; padding:0 2px;">Riduci</button>' +
+            '</div>' +
+            '<div id="pgra-legend-items-body">' + rowsHtml + '</div>';
+        box.style.display = "block";
+
+        const toggleBtn = box.querySelector("#btn-toggle-pgra-legend-body");
+        const bodyEl = box.querySelector("#pgra-legend-items-body");
+        if (toggleBtn && bodyEl) {
+            toggleBtn.addEventListener("click", function() {
+                const hidden = bodyEl.style.display === "none";
+                bodyEl.style.display = hidden ? "block" : "none";
+                toggleBtn.textContent = hidden ? "Riduci" : "Espandi";
+            });
+        }
     }
 
     function createLayerItemElement(cfg) {
@@ -322,6 +407,11 @@
             const opVal = parseFloat(rng.value) || cfg.defaultOpacity;
 
             if (this.checked) {
+                if (Array.isArray(cfg.legendItems) && cfg.legendItems.length > 0) {
+                    activeLegendLayers[cfg.id] = true;
+                    refreshLegendWidget();
+                }
+
                 if (cfg.type === "geojson") {
                     if (!overlayRegistry[cfg.id]) {
                         fetch(cfg.url + "?t=" + Date.now())
@@ -445,10 +535,16 @@
                 if (typeof app.registraLog === "function") {
                     app.registraLog("Attivato layer: " + cfg.label);
                 }
-            } else if (overlayRegistry[cfg.id]) {
-                map.removeLayer(overlayRegistry[cfg.id]);
-                if (typeof app.registraLog === "function") {
-                    app.registraLog("Disattivato layer: " + cfg.label);
+            } else {
+                if (activeLegendLayers[cfg.id]) {
+                    delete activeLegendLayers[cfg.id];
+                    refreshLegendWidget();
+                }
+                if (overlayRegistry[cfg.id]) {
+                    map.removeLayer(overlayRegistry[cfg.id]);
+                    if (typeof app.registraLog === "function") {
+                        app.registraLog("Disattivato layer: " + cfg.label);
+                    }
                 }
             }
         });
@@ -494,9 +590,11 @@
 
         const ctrGrp = createGroupDetails("1. CTR", false, false);
         const paiGrp = createGroupDetails("2. Rischi Territoriali e PAI", false, false);
+        const pgraSub = createGroupDetails("PGRA Vigente — Sottocategorie", false, true);
         const aibGrp = createGroupDetails("3. AIB", false, false);
         const vcSub = createGroupDetails("AIB Vallecamonica", false, true);
 
+        paiGrp.body.appendChild(pgraSub.details);
         aibGrp.body.appendChild(vcSub.details);
 
         configs.forEach(function(cfg) {
@@ -506,6 +604,8 @@
                 ctrGrp.body.appendChild(row);
             } else if (info.macro === "AIB") {
                 vcSub.body.appendChild(row);
+            } else if (info.subgroup === "PGRA Vigente — Sottocategorie") {
+                pgraSub.body.appendChild(row);
             } else {
                 paiGrp.body.appendChild(row);
             }
@@ -541,7 +641,7 @@
             return '<div class="sitac-shape" style="' + transformCss + '">' +
                 '<img src="' + pngSrc + '" alt="' + escapeHtml(sym.nome) + '" ' +
                 'style="max-width:' + imgW + 'px; max-height:' + imgH + 'px; object-fit:contain; display:block;" ' +
-                'onerror="this.style.display=\'none\'; if(this.nextElementSibling) this.nextElementSibling.style.display=\'flex\';">' +
+                'onerror="this.style.display='none'; if(this.nextElementSibling) this.nextElementSibling.style.display='flex';">' +
                 '<div class="sym-box" style="display:none; min-width:' + w + 'px; min-height:' + h + 'px; align-items:center; justify-content:center; border-color:' + col + '; border-style:' + borderStyle + '; border-width:' + borderWidth + '; color:' + col + ';">' + escapeHtml(sym.sigla || sym.tag || sym.id) + '</div>' +
             '</div>';
         }
@@ -616,12 +716,16 @@
             btn.addEventListener("click", function() {
                 const app = getApp();
                 const map = getMap();
-                if (!app.getOperatorModeActive() && !app.sbloccaModifica()) return;
-                const currentEvId = app.getCurrentEventId();
-                const currentEvPwd = app.getCurrentEventPassword();
-                const unlockedMap = app.getUnlockedEventIds();
-                if (currentEvId && currentEvPwd && !unlockedMap[currentEvId]) {
-                    if (!app.promptUnlockCurrentEvent()) return;
+                if (typeof app.getOperatorModeActive === "function" && typeof app.sbloccaModifica === "function") {
+                    if (!app.getOperatorModeActive() && !app.sbloccaModifica()) return;
+                }
+                if (typeof app.getCurrentEventId === "function" && typeof app.getCurrentEventPassword === "function" && typeof app.getUnlockedEventIds === "function") {
+                    const currentEvId = app.getCurrentEventId();
+                    const currentEvPwd = app.getCurrentEventPassword();
+                    const unlockedMap = app.getUnlockedEventIds();
+                    if (currentEvId && currentEvPwd && unlockedMap && !unlockedMap[currentEvId]) {
+                        if (typeof app.promptUnlockCurrentEvent === "function" && !app.promptUnlockCurrentEvent()) return;
+                    }
                 }
                 if (!isEditable()) return;
 
@@ -666,14 +770,14 @@
         let handlesHtml = "";
         if (isSelected) {
             handlesHtml += '<div class="word-rotate-stem"></div>';
-            handlesHtml += '<div class="word-rotate-handle" title="Trascina per ruotare" onmousedown="window._sitacStartRotate(event, \'' + safeUid + '\')" ontouchstart="window._sitacStartRotate(event, \'' + safeUid + '\')" onclick="event.stopPropagation()"></div>';
+            handlesHtml += '<div class="word-rotate-handle" title="Trascina per ruotare" onmousedown="window._sitacStartRotate(event, '' + safeUid + '')" ontouchstart="window._sitacStartRotate(event, '' + safeUid + '')" onclick="event.stopPropagation()"></div>';
             dirs.forEach(function(d) {
-                handlesHtml += '<div class="word-h word-h-' + d + '" title="Trascina per ridimensionare o stirare" onmousedown="window._sitacStartWordResize(event, \'' + safeUid + '\', \'' + d + '\')" ontouchstart="window._sitacStartWordResize(event, \'' + safeUid + '\', \'' + d + '\')" onclick="event.stopPropagation()"></div>';
+                handlesHtml += '<div class="word-h word-h-' + d + '" title="Trascina per ridimensionare o stirare" onmousedown="window._sitacStartWordResize(event, '' + safeUid + '', '' + d + '')" ontouchstart="window._sitacStartWordResize(event, '' + safeUid + '', '' + d + '')" onclick="event.stopPropagation()"></div>';
             });
         }
         const captionHtml = entry.nota ? '<div class="sitac-caption" style="transform:scale(' + zf.toFixed(4) + ');transform-origin:top center;">' + escapeHtml(entry.nota) + '</div>' : '';
         const html =
-            '<div class="sitac-wrapper' + (isSelected ? ' selected-item' : '') + '" onclick="window._sitacSelectMarker(\'' + safeUid + '\', event)" ondblclick="window._sitacOpenMarkerPopup(\'' + safeUid + '\', event)">' +
+            '<div class="sitac-wrapper' + (isSelected ? ' selected-item' : '') + '" onclick="window._sitacSelectMarker('' + safeUid + '', event)" ondblclick="window._sitacOpenMarkerPopup('' + safeUid + '', event)">' +
                 '<div class="word-frame">' +
                     handlesHtml +
                     buildSymbolGraphicHtml(entry.sym, entry.stato, effScale, entry.stretchX || 1.0, entry.stretchY || 1.0, entry.rot || 0) +
@@ -722,9 +826,9 @@
                     '<textarea id="pop-internal-' + entry.uid + '" rows="3" placeholder="Annotazioni operative su più righe...">' + escapeHtml(entry.noteInterne || "") + '</textarea>' +
                 '</div>' +
                 '<div style="display:flex; gap:4px; margin-top:5px;">' +
-                    '<button type="button" class="small-btn" style="flex:1; background:#0369a1; color:#fff;" onclick="window._sitacSaveMarkerNote(\'' + entry.uid + '\')">Applica</button>' +
-                    '<button type="button" class="small-btn" style="flex:1; background:#d97706; color:#fff;" onclick="window._sitacToggleMarkerStato(\'' + entry.uid + '\')">Stato</button>' +
-                    '<button type="button" class="small-btn" style="background:#b91c1c; color:#fff;" onclick="window._sitacDeleteMarker(\'' + entry.uid + '\')">Elimina</button>' +
+                    '<button type="button" class="small-btn" style="flex:1; background:#0369a1; color:#fff;" onclick="window._sitacSaveMarkerNote('' + entry.uid + '')">Applica</button>' +
+                    '<button type="button" class="small-btn" style="flex:1; background:#d97706; color:#fff;" onclick="window._sitacToggleMarkerStato('' + entry.uid + '')">Stato</button>' +
+                    '<button type="button" class="small-btn" style="background:#b91c1c; color:#fff;" onclick="window._sitacDeleteMarker('' + entry.uid + '')">Elimina</button>' +
                 '</div>' +
             '</div>';
         html += '</div>';
@@ -895,12 +999,16 @@
     function startFreeDraw(mode, colorOverride, labelOverride) {
         const app = getApp();
         const map = getMap();
-        if (!app.getOperatorModeActive() && !app.sbloccaModifica()) return;
-        const currentEvId = app.getCurrentEventId();
-        const currentEvPwd = app.getCurrentEventPassword();
-        const unlockedMap = app.getUnlockedEventIds();
-        if (currentEvId && currentEvPwd && !unlockedMap[currentEvId]) {
-            if (!app.promptUnlockCurrentEvent()) return;
+        if (typeof app.getOperatorModeActive === "function" && typeof app.sbloccaModifica === "function") {
+            if (!app.getOperatorModeActive() && !app.sbloccaModifica()) return;
+        }
+        if (typeof app.getCurrentEventId === "function" && typeof app.getCurrentEventPassword === "function" && typeof app.getUnlockedEventIds === "function") {
+            const currentEvId = app.getCurrentEventId();
+            const currentEvPwd = app.getCurrentEventPassword();
+            const unlockedMap = app.getUnlockedEventIds();
+            if (currentEvId && currentEvPwd && unlockedMap && !unlockedMap[currentEvId]) {
+                if (typeof app.promptUnlockCurrentEvent === "function" && !app.promptUnlockCurrentEvent()) return;
+            }
         }
         if (!isEditable() || !map) return;
 
@@ -1272,10 +1380,10 @@
             html +=
                 '<div class="popup-ctrl">' +
                     '<input type="text" id="poly-note-' + p.uid + '" value="' + escapeHtml(p.nota || "") + '">' +
-                    (isLine ? '<button type="button" class="small-btn" style="width:100%; margin-bottom:4px; background:#0f766e; color:#fff;" onclick="window._sitacToggleLineVertices(\'' + p.uid + '\')">' + (activeLineVertexUid === p.uid ? 'Nascondi vertici' : 'Modifica vertici') + '</button>' : '') +
+                    (isLine ? '<button type="button" class="small-btn" style="width:100%; margin-bottom:4px; background:#0f766e; color:#fff;" onclick="window._sitacToggleLineVertices('' + p.uid + '')">' + (activeLineVertexUid === p.uid ? 'Nascondi vertici' : 'Modifica vertici') + '</button>' : '') +
                     '<div style="display:flex; gap:4px;">' +
-                        '<button type="button" class="small-btn" style="flex:1; background:#0369a1; color:#fff;" onclick="window._sitacSavePolyNote(\'' + p.uid + '\')">Salva Nota</button>' +
-                        '<button type="button" class="small-btn" style="background:#b91c1c; color:#fff;" onclick="window._sitacDeletePoly(\'' + p.uid + '\')">Elimina</button>' +
+                        '<button type="button" class="small-btn" style="flex:1; background:#0369a1; color:#fff;" onclick="window._sitacSavePolyNote('' + p.uid + '')">Salva Nota</button>' +
+                        '<button type="button" class="small-btn" style="background:#b91c1c; color:#fff;" onclick="window._sitacDeletePoly('' + p.uid + '')">Elimina</button>' +
                     '</div>' +
                 '</div>';
         }
@@ -1396,8 +1504,8 @@
                 '<div class="popup-ctrl">' +
                     '<input type="text" id="ftxt-val-' + t.uid + '" value="' + escapeHtml(t.text || "") + '">' +
                     '<div style="display:flex; gap:4px;">' +
-                        '<button type="button" class="small-btn" style="flex:1; background:#0369a1; color:#fff;" onclick="window._sitacSaveFreeText(\'' + t.uid + '\')">Applica</button>' +
-                        '<button type="button" class="small-btn" style="background:#b91c1c; color:#fff;" onclick="window._sitacDeleteFreeText(\'' + t.uid + '\')">Elimina</button>' +
+                        '<button type="button" class="small-btn" style="flex:1; background:#0369a1; color:#fff;" onclick="window._sitacSaveFreeText('' + t.uid + '')">Applica</button>' +
+                        '<button type="button" class="small-btn" style="background:#b91c1c; color:#fff;" onclick="window._sitacDeleteFreeText('' + t.uid + '')">Elimina</button>' +
                     '</div>' +
                 '</div>';
         }
