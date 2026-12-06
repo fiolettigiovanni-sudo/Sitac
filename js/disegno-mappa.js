@@ -9,6 +9,10 @@
     let drawColor = "#dc2626";
     let drawLabel = "Area perimetrata";
 
+    let activeLineVertexHandles = [];
+    let activeLineVertexUid = null;
+    const elevationCache = {};
+
     function getApp() {
         return window.SITAC_APP || {};
     }
@@ -246,6 +250,17 @@
     document.addEventListener("mouseup", onWordRotateEnd);
     document.addEventListener("touchmove", onWordRotateMove, { passive: false });
     document.addEventListener("touchend", onWordRotateEnd);
+
+    document.addEventListener("keydown", function(ev) {
+        if (!activeDrawMode) return;
+        if (ev.key === "Enter" && activeDrawMode === "LINE") {
+            ev.preventDefault();
+            finishCurrentLineDraw();
+        } else if (ev.key === "Escape") {
+            ev.preventDefault();
+            cancelActiveDraw();
+        }
+    });
 
     function populateSubscenarios() {
         const scenSel = document.getElementById("scenario-select");
@@ -630,7 +645,7 @@
             '<div style="min-width:230px; font-size:12px;">' +
                 '<b>#' + entry.sym.id + ' - ' + escapeHtml(entry.sym.nome) + '</b><br>' +
                 '<span style="font-size:10px; color:#475569;">Stato: ' + (entry.stato === "ACTIVE" ? "Attivo / Effettuata" : "Previsto / Prevista") +
-                ' &bull; ' + escapeHtml(entry.autore || "Operatore") + (entry.ora ? ' (' + escapeHtml(entry.ora) + ')' : '') + '</span><br>' +
+                ' &bull; ' + escapeHtml(entry.autore || "Operatore") + (entry.ora ? ' (' + entry.ora + ')' : '') + '</span><br>' +
                 '<span style="font-size:10px; color:#334155;">Coord: ' + ll.lat.toFixed(5) + ', ' + ll.lng.toFixed(5) + '</span>';
 
         if (!editable) {
@@ -809,8 +824,20 @@
                 else b.classList.remove("active");
             }
         });
+        const finishLineBtn = document.getElementById("btn-draw-finish-line");
+        if (finishLineBtn) {
+            finishLineBtn.style.display = (activeDrawMode === "LINE" && drawPoints.length >= 2) ? "block" : "none";
+        }
         const cancelBtn = document.getElementById("btn-draw-cancel");
         if (cancelBtn) cancelBtn.style.display = activeDrawMode ? "block" : "none";
+    }
+
+    function finishCurrentLineDraw() {
+        if (activeDrawMode !== "LINE") return;
+        if (drawPoints.length < 2) {
+            return alert("Clicca almeno 2 punti sulla mappa per creare una linea.");
+        }
+        finalizeDrawnShape("LINE", drawPoints.slice(), 0);
     }
 
     function startFreeDraw(mode, colorOverride, labelOverride) {
@@ -826,6 +853,7 @@
         if (!isEditable() || !map) return;
 
         cancelActiveDraw();
+        clearLineVertexHandles();
         activeDrawMode = mode;
         drawPoints = [];
         const colorEl = document.getElementById("draw-color-input");
@@ -836,7 +864,7 @@
 
         const hintEl = document.getElementById("draw-hint");
         const msgs = {
-            LINE: "LINEA: clicca sulla mappa per aggiungere punti, doppio clic per terminare.",
+            LINE: "LINEA: aggiungi punti sulla mappa, poi premi 'Termina linea' (o Invio / doppio clic).",
             POLYGON: "POLIGONO: clicca sulla mappa per aggiungere vertici, doppio clic per chiudere.",
             RECT: "QUADRATO / RETTANGOLO: clicca il 1° angolo sulla mappa, poi clicca l'angolo opposto.",
             CIRCLE: "CERCHIO: clicca il centro sulla mappa, poi clicca un punto sul bordo per il raggio.",
@@ -870,16 +898,17 @@
             drawDraftLayer = null;
         }
         if (drawPoints.length === 1) {
-            drawDraftLayer = L.circleMarker(drawPoints[0], { radius: 5, color: drawColor, fillColor: drawColor, fillOpacity: 0.8 }).addTo(map);
+            drawDraftLayer = L.circleMarker(drawPoints[0], { radius: 6, color: drawColor, fillColor: drawColor, fillOpacity: 0.85 }).addTo(map);
         } else if (drawPoints.length >= 2) {
             if (activeDrawMode === "LINE") {
-                drawDraftLayer = L.polyline(drawPoints, { color: drawColor, weight: 3, dashArray: "6,4" }).addTo(map);
+                drawDraftLayer = L.polyline(drawPoints, { color: drawColor, weight: 3.5, dashArray: "6,4" }).addTo(map);
             } else {
                 drawDraftLayer = L.polygon(drawPoints, {
                     color: drawColor, weight: 2, dashArray: "5,5", fillColor: drawColor, fillOpacity: 0.2
                 }).addTo(map);
             }
         }
+        updateDrawToolButtonsUi();
     }
 
     function handleMapClickForDraw(latlng) {
@@ -971,7 +1000,203 @@
         }
     }
 
-    function getPolygonPopupContent(p) {
+    function formatDistanceMeters(m) {
+        if (typeof m !== "number" || !isFinite(m) || m < 0) return "N/D";
+        if (m >= 1000) return (m / 1000).toFixed(2) + " km (" + Math.round(m) + " m)";
+        return Math.round(m) + " m";
+    }
+
+    function computeLine2DLength(points) {
+        const map = getMap();
+        if (!Array.isArray(points) || points.length < 2) return 0;
+        let total = 0;
+        for (let i = 1; i < points.length; i++) {
+            const pA = points[i - 1];
+            const pB = points[i];
+            if (map && typeof map.distance === "function") {
+                total += map.distance(pA, pB);
+            } else if (typeof L !== "undefined" && L.latLng) {
+                total += L.latLng(pA[0], pA[1]).distanceTo(L.latLng(pB[0], pB[1]));
+            }
+        }
+        return total;
+    }
+
+    function fetchElevationsForPoints(points) {
+        const keys = points.map(function(pt) {
+            return Number(pt[0]).toFixed(5) + "," + Number(pt[1]).toFixed(5);
+        });
+        const allCached = keys.every(function(k) {
+            return Object.prototype.hasOwnProperty.call(elevationCache, k);
+        });
+        if (allCached) {
+            return Promise.resolve(keys.map(function(k) { return elevationCache[k]; }));
+        }
+        if (typeof navigator !== "undefined" && navigator.onLine === false) {
+            return Promise.resolve(keys.map(function(k) {
+                return Object.prototype.hasOwnProperty.call(elevationCache, k) ? elevationCache[k] : null;
+            }));
+        }
+
+        const locationsParam = keys.join("|");
+        const url = "https://api.open-elevation.com/api/v1/lookup?locations=" + encodeURIComponent(locationsParam);
+        return fetch(url)
+            .then(function(res) {
+                if (!res.ok) throw new Error("HTTP " + res.status);
+                return res.json();
+            })
+            .then(function(data) {
+                const results = (data && Array.isArray(data.results)) ? data.results : [];
+                return keys.map(function(k, idx) {
+                    const item = results[idx];
+                    const elev = (item && typeof item.elevation === "number" && isFinite(item.elevation))
+                        ? item.elevation
+                        : null;
+                    elevationCache[k] = elev;
+                    return elev;
+                });
+            })
+            .catch(function() {
+                return keys.map(function(k) {
+                    return Object.prototype.hasOwnProperty.call(elevationCache, k) ? elevationCache[k] : null;
+                });
+            });
+    }
+
+    function computeLineMetricsHtml(p, elevations) {
+        const pts = Array.isArray(p.points) ? p.points : [];
+        const len2D = computeLine2DLength(pts);
+        const hasElev = Array.isArray(elevations) && elevations.length === pts.length;
+
+        let len3D = 0;
+        let canCompute3D = hasElev && pts.length >= 2;
+        if (canCompute3D) {
+            const map = getMap();
+            for (let i = 1; i < pts.length; i++) {
+                const eA = elevations[i - 1];
+                const eB = elevations[i];
+                if (typeof eA !== "number" || typeof eB !== "number") {
+                    canCompute3D = false;
+                    break;
+                }
+                const seg2D = map
+                    ? map.distance(pts[i - 1], pts[i])
+                    : L.latLng(pts[i - 1][0], pts[i - 1][1]).distanceTo(L.latLng(pts[i][0], pts[i][1]));
+                const dElev = eB - eA;
+                len3D += Math.sqrt(seg2D * seg2D + dElev * dElev);
+            }
+        }
+
+        let quoteStartStr = "N/D";
+        let quoteEndStr = "N/D";
+        let deltaHStr = "N/D";
+        let quoteListStr = "N/D";
+
+        if (hasElev && pts.length > 0) {
+            const eFirst = elevations[0];
+            const eLast = elevations[elevations.length - 1];
+            if (typeof eFirst === "number") quoteStartStr = Math.round(eFirst) + " m s.l.m.";
+            if (typeof eLast === "number") quoteEndStr = Math.round(eLast) + " m s.l.m.";
+            if (typeof eFirst === "number" && typeof eLast === "number") {
+                const dh = Math.round(eLast - eFirst);
+                deltaHStr = (dh >= 0 ? "+" : "") + dh + " m";
+            }
+            const validElevs = elevations.filter(function(v) { return typeof v === "number"; });
+            if (validElevs.length > 0) {
+                quoteListStr = elevations.map(function(v, idx) {
+                    return "P" + (idx + 1) + ": " + (typeof v === "number" ? Math.round(v) + "m" : "N/D");
+                }).join(" · ");
+            }
+        }
+
+        const dist3DStr = canCompute3D ? formatDistanceMeters(len3D) : "N/D";
+
+        return '<div class="line-metrics-box" id="line-metrics-' + p.uid + '">' +
+            '<div><b>Lunghezza 2D:</b> ' + escapeHtml(formatDistanceMeters(len2D)) + '</div>' +
+            '<div><b>Distanza inclinata 3D (manichette):</b> ' + escapeHtml(dist3DStr) + '</div>' +
+            '<div><b>Quota inizio / fine:</b> ' + escapeHtml(quoteStartStr) + ' &rarr; ' + escapeHtml(quoteEndStr) + '</div>' +
+            '<div><b>Dislivello (&Delta;h):</b> ' + escapeHtml(deltaHStr) + '</div>' +
+            '<div style="font-size:10px; color:#475569; margin-top:2px;"><b>Quote punti:</b> ' + escapeHtml(quoteListStr) + '</div>' +
+        '</div>';
+    }
+
+    function refreshLinePopupWithElevations(p) {
+        if (!p || !p.layer) return;
+        const pts = Array.isArray(p.points) ? p.points : [];
+        fetchElevationsForPoints(pts).then(function(elevs) {
+            p.elevations = elevs;
+            if (p.layer && p.layer.setPopupContent) {
+                p.layer.setPopupContent(getPolygonPopupContent(p, elevs));
+            }
+        });
+    }
+
+    function clearLineVertexHandles() {
+        const map = getMap();
+        if (map && Array.isArray(activeLineVertexHandles)) {
+            activeLineVertexHandles.forEach(function(h) {
+                if (map.hasLayer(h)) map.removeLayer(h);
+            });
+        }
+        activeLineVertexHandles = [];
+        activeLineVertexUid = null;
+    }
+
+    function showLineVertexHandles(p) {
+        const map = getMap();
+        clearLineVertexHandles();
+        if (!map || !p || p.shapeType !== "LINE" || !isEditable() || !Array.isArray(p.points)) return;
+        activeLineVertexUid = p.uid;
+
+        p.points.forEach(function(pt, idx) {
+            const handleIcon = L.divIcon({
+                className: "sitac-icon",
+                html: '<div class="vertex-handle" title="Trascina vertice ' + (idx + 1) + '"></div>',
+                iconSize: [14, 14],
+                iconAnchor: [7, 7]
+            });
+            const m = L.marker(pt, {
+                draggable: true,
+                icon: handleIcon
+            }).addTo(map);
+
+            m.on("drag", function(ev) {
+                const ll = ev.target.getLatLng();
+                p.points[idx] = [ll.lat, ll.lng];
+                if (p.layer && typeof p.layer.setLatLngs === "function") {
+                    p.layer.setLatLngs(p.points);
+                }
+            });
+
+            m.on("dragend", function() {
+                refreshLinePopupWithElevations(p);
+                if (p.layer && p.layer.setPopupContent) {
+                    p.layer.setPopupContent(getPolygonPopupContent(p, p.elevations));
+                }
+                const app = getApp();
+                if (typeof app.registraLog === "function") {
+                    app.registraLog("Spostato vertice P" + (idx + 1) + " linea #" + p.num);
+                }
+            });
+
+            activeLineVertexHandles.push(m);
+        });
+    }
+
+    window._sitacToggleLineVertices = function(uid) {
+        const app = getApp();
+        const reg = typeof app.getPolygonsRegistry === "function" ? app.getPolygonsRegistry() : {};
+        const p = reg[uid];
+        if (!p || !isEditable()) return;
+        if (activeLineVertexUid === uid) {
+            clearLineVertexHandles();
+        } else {
+            showLineVertexHandles(p);
+        }
+    };
+
+    function getPolygonPopupContent(p, elevationsOverride) {
+        const isLine = (p.shapeType === "LINE");
         const typeNames = {
             LINE: "Linea",
             RECT: "Quadrato / Rettangolo",
@@ -981,14 +1206,21 @@
         };
         const tLabel = typeNames[p.shapeType || "POLYGON"] || "Elemento";
         let html =
-            '<div style="min-width:190px; font-size:12px;">' +
+            '<div style="min-width:225px; font-size:12px;">' +
                 '<b>' + escapeHtml(tLabel) + ' #' + p.num + '</b><br>' +
                 '<span>' + escapeHtml(p.nota || p.scenarioLabel || "Area") + '</span><br>' +
                 '<span style="font-size:10px; color:#475569;">Autore: ' + escapeHtml(p.autore || "Operatore") + (p.ora ? ' (' + escapeHtml(p.ora) + ')' : '') + '</span>';
+
+        if (isLine) {
+            const elevs = Array.isArray(elevationsOverride) ? elevationsOverride : p.elevations;
+            html += computeLineMetricsHtml(p, elevs);
+        }
+
         if (isEditable()) {
             html +=
                 '<div class="popup-ctrl">' +
                     '<input type="text" id="poly-note-' + p.uid + '" value="' + escapeHtml(p.nota || "") + '">' +
+                    (isLine ? '<button type="button" class="small-btn" style="width:100%; margin-bottom:4px; background:#0f766e; color:#fff;" onclick="window._sitacToggleLineVertices(\'' + p.uid + '\')">' + (activeLineVertexUid === p.uid ? 'Nascondi vertici' : 'Modifica vertici') + '</button>' : '') +
                     '<div style="display:flex; gap:4px;">' +
                         '<button type="button" class="small-btn" style="flex:1; background:#0369a1; color:#fff;" onclick="window._sitacSavePolyNote(\'' + p.uid + '\')">Salva Nota</button>' +
                         '<button type="button" class="small-btn" style="background:#b91c1c; color:#fff;" onclick="window._sitacDeletePoly(\'' + p.uid + '\')">Elimina</button>' +
@@ -1006,7 +1238,7 @@
         const p = reg[uid];
         const inp = document.getElementById("poly-note-" + uid);
         if (inp) p.nota = inp.value.trim();
-        p.layer.setPopupContent(getPolygonPopupContent(p));
+        p.layer.setPopupContent(getPolygonPopupContent(p, p.elevations));
         if (typeof app.registraLog === "function") {
             app.registraLog("Aggiornata nota elemento #" + p.num);
         }
@@ -1017,6 +1249,7 @@
         const map = getMap();
         const reg = typeof app.getPolygonsRegistry === "function" ? app.getPolygonsRegistry() : {};
         if (!isEditable() || !reg[uid]) return;
+        if (activeLineVertexUid === uid) clearLineVertexHandles();
         const p = reg[uid];
         if (map && p.layer) map.removeLayer(p.layer);
         delete reg[uid];
@@ -1038,6 +1271,7 @@
             shapeType: shapeType,
             radius: opts.radius || 0,
             points: opts.points,
+            elevations: null,
             color: opts.color || "#c0392b",
             nota: opts.nota || "",
             scenarioLabel: opts.scenarioLabel || "",
@@ -1074,7 +1308,29 @@
         pObj.layer = layer;
         reg[uid] = pObj;
         layer.bindPopup(getPolygonPopupContent(pObj));
-        if (opts.openPopup) layer.openPopup();
+
+        if (shapeType === "LINE") {
+            layer.on("click", function(ev) {
+                if (ev && ev.originalEvent) {
+                    L.DomEvent.stopPropagation(ev.originalEvent);
+                }
+                if (isEditable()) {
+                    showLineVertexHandles(pObj);
+                }
+                layer.setPopupContent(getPolygonPopupContent(pObj, pObj.elevations));
+                layer.openPopup();
+                refreshLinePopupWithElevations(pObj);
+            });
+            refreshLinePopupWithElevations(pObj);
+        }
+
+        if (opts.openPopup) {
+            layer.openPopup();
+            if (shapeType === "LINE") {
+                if (isEditable()) showLineVertexHandles(pObj);
+                refreshLinePopupWithElevations(pObj);
+            }
+        }
         return pObj;
     }
 
@@ -1160,6 +1416,7 @@
 
     function clearSelectedMarker() {
         selectedMarkerUid = null;
+        clearLineVertexHandles();
     }
 
     function getActiveDrawMode() {
@@ -1182,6 +1439,7 @@
         addShapeToMap: addShapeToMap,
         addFreeTextToMap: addFreeTextToMap,
         startFreeDraw: startFreeDraw,
+        finishCurrentLineDraw: finishCurrentLineDraw,
         cancelActiveDraw: cancelActiveDraw,
         handleMapClickForDraw: handleMapClickForDraw,
         finalizeDrawnShape: finalizeDrawnShape,

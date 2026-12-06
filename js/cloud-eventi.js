@@ -197,6 +197,7 @@
             mapCenter: snap.mapCenter || { lat: 46.16, lng: 10.33, zoom: 13 },
             markers: Array.isArray(snap.markers) ? snap.markers : [],
             polygons: Array.isArray(snap.polygons) ? snap.polygons : [],
+            lines: Array.isArray(snap.lines) ? snap.lines : [],
             textLabels: Array.isArray(snap.textLabels) ? snap.textLabels : [],
             logs: Array.isArray(snap.logs) ? snap.logs : []
         };
@@ -492,8 +493,9 @@
         snap.isTest = isTest;
         snap.folder = chosenFolder;
 
+        const linesCount = Array.isArray(snap.lines) ? snap.lines.length : 0;
         app.setCurrentEventState(currentEvId, snap.editPassword || "", isTest, chosenFolder);
-        const summaryNote = "[" + chosenFolder + "] Simboli: " + snap.markers.length + ", Forme: " + snap.polygons.length + ", Scritte: " + snap.textLabels.length + " (" + snap.savedAt + ")";
+        const summaryNote = "[" + chosenFolder + "] Simboli: " + snap.markers.length + ", Forme: " + snap.polygons.length + ", Linee: " + linesCount + ", Scritte: " + snap.textLabels.length + " (" + snap.savedAt + ")";
         const packedSummary = buildCloudSummary(summaryNote, snap);
         const me = getCurrentUserPayload();
 

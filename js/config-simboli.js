@@ -34,7 +34,7 @@
     const OVERLAY_CONFIGS = [
         {
             id: "ctr_lombardia",
-            label: "CTR / Base Cartografica Lombardia",
+            label: "CTR / Base Cartografica — Lombardia",
             attribution: "Geoportale Lombardia",
             type: "wms",
             url: "https://www.cartografia.servizirl.it/arcgis/services/wms/ctr_wms/MapServer/WMSServer",
@@ -44,7 +44,7 @@
         },
         {
             id: "aree_rme_pai_lombardia",
-            label: "Aree RME Titolo IV PAI Lombardia (GeoJSON locale)",
+            label: "Aree RME Titolo IV PAI — Lombardia",
             attribution: "PAI Lombardia",
             type: "geojson",
             url: "aree_rme_titoloiv_pai.geojson",
@@ -55,7 +55,7 @@
         },
         {
             id: "elementi_esposti_lombardia",
-            label: "Categorie Rischio Elementi Esposti Lombardia (GeoJSON locale)",
+            label: "Categorie Rischio Elementi Esposti — Lombardia",
             attribution: "Rischio Lombardia",
             type: "geojson",
             url: "Categorie_rischio_elementi_esposti_poligonali_semplificato.geojson",
