@@ -1,7 +1,8 @@
-const CACHE_NAME = 'sitac-mappe-operative-V1.30';
+const CACHE_NAME = 'sitac-mappe-operative-V1.31';
 
 const CORE_ASSETS = [
   './',
+  './index.html',
   './mappa.html',
   './manifest.json',
   './assets/logo-192.png',
@@ -12,7 +13,6 @@ const CORE_ASSETS = [
   './js/disegno-mappa.js'
 ];
 
-// Installazione: salva in cache i file principali dell'app modulare
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME).then((cache) => cache.addAll(CORE_ASSETS))
@@ -20,7 +20,6 @@ self.addEventListener('install', (event) => {
   self.skipWaiting();
 });
 
-// Attivazione: elimina le vecchie cache (es. v1)
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys().then((keys) =>
@@ -34,17 +33,16 @@ self.addEventListener('activate', (event) => {
   self.clients.claim();
 });
 
-// Fetch: Network-First per dati/cloud/GeoJSON, Cache-First con aggiornamento per risorse statiche
 self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET') return;
 
   const url = new URL(req.url);
 
-  // Chiamate dinamiche (Apps Script, Open-Meteo, WMS esterni): sempre rete con fallback cache
   if (
     url.hostname.includes('script.google.com') ||
     url.hostname.includes('open-meteo.com') ||
+    url.hostname.includes('open-elevation.com') ||
     url.pathname.includes('/geojson/')
   ) {
     event.respondWith(
@@ -59,7 +57,6 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Risorse statiche locali e simboli: Cache-First + salvataggio dinamico (es. icona symbols/sym_*.png al primo uso)
   event.respondWith(
     caches.match(req).then((cached) => {
       if (cached) return cached;

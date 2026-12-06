@@ -317,7 +317,7 @@
       font-size: 0.94rem;
     }
 
-    /* SOSTIENI IL PROGETTO */
+    /* CONTATTI E SOSTIENI IL PROGETTO */
     .support-box {
       background: var(--bg-card);
       border: 1px solid var(--border-subtle);
@@ -342,6 +342,20 @@
     .support-text p {
       color: var(--text-muted);
       font-size: 0.98rem;
+    }
+
+    .contact-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.75rem;
+      margin-top: 1rem;
+    }
+
+    .copy-feedback {
+      font-size: 0.85rem;
+      color: #fdba74;
+      margin-left: 0.25rem;
     }
 
     /* FOOTER */
@@ -390,6 +404,7 @@
       <nav aria-label="Navigazione principale">
         <a href="#scenari" class="nav-link">Scenari</a>
         <a href="#chi-siamo" class="nav-link">Chi siamo</a>
+        <a href="#contatti" class="nav-link">Contatti</a>
         <a href="#sostieni" class="nav-link">Sostieni</a>
         <a href="mappa.html" class="btn btn-primary btn-sm">Apri la mappa</a>
       </nav>
@@ -497,6 +512,31 @@
       </div>
     </section>
 
+    <!-- CONSIGLI, SEGNALAZIONI E RICHIESTE -->
+    <section id="contatti">
+      <div class="container">
+        <div class="support-box">
+          <div class="support-text">
+            <h2>Consigli, segnalazioni e richieste</h2>
+            <p>
+              Hai suggerimenti su nuove funzioni, segnalazioni su strati o simboli, o vuoi richiedere
+              supporto per il tuo gruppo? Scrivimi direttamente a
+              <strong>fioletti.giovanni@gmail.com</strong>.
+            </p>
+            <div class="contact-actions">
+              <a href="mailto:fioletti.giovanni@gmail.com?subject=SITAC%20Mappe%20Operative%20%E2%80%94%20Consigli%20e%20richieste" class="btn btn-primary">
+                Invia un'email
+              </a>
+              <button type="button" id="btn-copy-email" class="btn btn-secondary btn-sm">
+                Copia indirizzo
+              </button>
+              <span id="copy-email-feedback" class="copy-feedback" aria-live="polite"></span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <!-- SOSTIENI IL PROGETTO -->
     <section id="sostieni">
       <div class="container">
@@ -524,12 +564,13 @@
       <div><strong>SITAC — Mappe Operative</strong> · Cartografia tattica multi-scenario</div>
       <div>
         <a href="mappa.html">Vai alla mappa</a> ·
+        <a href="#contatti">fioletti.giovanni@gmail.com</a> ·
         <a href="#chi-siamo">Note d'uso</a>
       </div>
     </div>
   </footer>
 
-  <!-- REGISTRAZIONE SERVICE WORKER PWA -->
+  <!-- REGISTRAZIONE SERVICE WORKER PWA E COPIA EMAIL -->
   <script>
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
@@ -538,6 +579,30 @@
           .catch(err => console.error('Errore registrazione Service Worker:', err));
       });
     }
+
+    (function() {
+      const btnCopy = document.getElementById('btn-copy-email');
+      const feedback = document.getElementById('copy-email-feedback');
+      const email = 'fioletti.giovanni@gmail.com';
+      if (!btnCopy) return;
+
+      btnCopy.addEventListener('click', function() {
+        const showMsg = function(txt) {
+          if (feedback) {
+            feedback.textContent = txt;
+            setTimeout(function() { feedback.textContent = ''; }, 2500);
+          }
+        };
+
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(email)
+            .then(function() { showMsg('Indirizzo copiato'); })
+            .catch(function() { showMsg(email); });
+        } else {
+          showMsg(email);
+        }
+      });
+    })();
   </script>
 
 </body>

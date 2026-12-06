@@ -2,7 +2,7 @@
 <html lang="it">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>SITAC — Mappe Operative | Mappa Operativa</title>
     <link rel="manifest" href="manifest.json" />
     <meta name="theme-color" content="#14281d" />
@@ -92,7 +92,9 @@
             Supporto cartografico e tattico per volontari e coordinamento su <b>AIB</b>, <b>Rischio idrogeologico/idraulico</b>, <b>Ricerca e soccorso</b> e <b>Logistica</b>.
         </div>
         <div class="banner-notes-box">
-            <div class="logo-slot">SITAC<br>MAPPE OP.</div>
+            <a href="index.html" class="logo-slot" title="Torna alla pagina iniziale SITAC">
+                <img src="assets/logo-192.png" alt="Logo SITAC — Vai alla Home" onerror="this.style.display='none'; this.parentElement.innerHTML='SITAC<br>HOME';">
+            </a>
             <div class="notes-area">
                 <div><b>Note operative e formazione:</b> spazio dedicato a comunicazioni di squadra, canali radio, riferimenti addestrativi e avvisi di emergenza.</div>
                 <div style="margin-top:3px; color:#fde68a;">Strumento di supporto e simulazione: non sostituisce i canali ufficiali di comando.</div>
@@ -192,6 +194,7 @@
                     <button type="button" class="small-btn" id="btn-event-new" style="flex:1; background:#0369a1; color:#fff;">+ Nuovo Evento</button>
                     <button type="button" class="small-btn" id="btn-toggle-event-settings" style="background:#475569; color:#fff;">Impostazioni</button>
                 </div>
+                <button type="button" class="btn-save-prominent" id="btn-quick-save-event">Salva modifiche</button>
             </div>
 
             <!-- PANNELLO CONFIGURAZIONE EVENTO (COMPARE SOLO SU "+ NUOVO EVENTO" O "IMPOSTAZIONI") -->
@@ -210,10 +213,10 @@
                     <button type="button" class="small-btn" id="btn-create-folder" style="background:#0369a1; color:#fff;">+ Cartella</button>
                 </div>
                 <input type="password" id="event-pwd-input" placeholder="Password evento..." style="margin-bottom:4px;">
+                <button type="button" class="btn-save-prominent" id="btn-event-save">Salva modifiche</button>
                 <div style="display:flex; gap:4px;">
-                    <button type="button" class="small-btn" id="btn-event-save" style="flex:1; background:#15803d; color:#fff;">Salva Online</button>
-                    <button type="button" class="small-btn" id="btn-event-del" style="background:#b91c1c; color:#fff;">Elimina</button>
-                    <button type="button" class="small-btn" id="btn-close-event-settings" style="background:#64748b; color:#fff;">Chiudi</button>
+                    <button type="button" class="small-btn" id="btn-event-del" style="flex:1; background:#b91c1c; color:#fff;">Elimina</button>
+                    <button type="button" class="small-btn" id="btn-close-event-settings" style="flex:1; background:#64748b; color:#fff;">Chiudi</button>
                 </div>
             </div>
         </div>
@@ -254,6 +257,7 @@
                         <button type="button" class="draw-tool-btn" id="btn-draw-text" style="grid-column: span 2; background:#eff6ff; border-color:#2563eb; color:#1d4ed8;">&#9998; Inserisci Scritta</button>
                     </div>
                     <div id="draw-hint" class="event-meta" style="margin-top:4px;">Selezioni uno strumento per disegnare.</div>
+                    <button type="button" class="small-btn" id="btn-draw-finish-line" style="display:none; width:100%; margin-top:4px; background:#15803d; color:#fff;">Termina linea</button>
                     <button type="button" class="small-btn" id="btn-draw-cancel" style="display:none; width:100%; margin-top:4px; background:#b91c1c; color:#fff;">Annulla Disegno</button>
                 </div>
             </div>
@@ -424,7 +428,10 @@
             };
         });
 
-        const polygonsData = Object.keys(polygonsRegistry).map(function(k) {
+        const polygonsData = [];
+        const linesData = [];
+
+        Object.keys(polygonsRegistry).forEach(function(k) {
             const p = polygonsRegistry[k];
             let pts = p.points || [];
             if (p.shapeType === "CIRCLE" && p.layer && p.layer.getLatLng) {
@@ -437,11 +444,15 @@
                     return Array.isArray(pt) ? pt : [pt.lat, pt.lng];
                 });
             }
-            return {
+            const item = {
                 uid: p.uid, num: p.num, shapeType: p.shapeType || "POLYGON",
                 radius: p.radius || 0, points: pts, color: p.color,
                 nota: p.nota, scenarioLabel: p.scenarioLabel, autore: p.autore, ora: p.ora
             };
+            polygonsData.push(item);
+            if (p.shapeType === "LINE") {
+                linesData.push(item);
+            }
         });
 
         const textLabelsData = Object.keys(textLabelsRegistry).map(function(k) {
@@ -475,6 +486,7 @@
             mapCenter: { lat: center.lat, lng: center.lng, zoom: zoom },
             markers: markersData,
             polygons: polygonsData,
+            lines: linesData,
             textLabels: textLabelsData,
             logs: logsRegistry.slice()
         };
@@ -547,7 +559,19 @@
         markerCounter = maxM;
 
         let maxP = 0;
+        const combinedShapes = [];
+        const seenShapeUids = {};
         (ev.polygons || []).forEach(function(p) {
+            if (p && p.uid) seenShapeUids[p.uid] = true;
+            combinedShapes.push(p);
+        });
+        (ev.lines || []).forEach(function(l) {
+            if (!l || (l.uid && seenShapeUids[l.uid])) return;
+            combinedShapes.push(Object.assign({ shapeType: "LINE" }, l));
+        });
+
+        combinedShapes.forEach(function(p) {
+            if (!p) return;
             const pNum = parseInt(p.num, 10) || parseInt(String(p.uid || "").replace(/\D+/g, ""), 10) || 0;
             if (pNum > maxP) maxP = pNum;
             if (typeof disegno.addShapeToMap === "function") {
@@ -611,8 +635,8 @@
         document.querySelectorAll(".operator-only-section").forEach(function(el) {
             el.style.display = operatorModeActive ? "block" : "none";
         });
-	const accInterventi = document.getElementById("acc-interventi");
-        const hasEventUnlock = Boolean(currentEventId &&	unlockedEventIds[currentEventId]);
+        const accInterventi = document.getElementById("acc-interventi");
+        const hasEventUnlock = Boolean(currentEventId && unlockedEventIds[currentEventId]);
         if (accInterventi) {
             accInterventi.style.display = hasEventUnlock ? "block" : "none";
         }
@@ -672,7 +696,7 @@
         Object.keys(polygonsRegistry).forEach(function(k) {
             const p = polygonsRegistry[k];
             if (typeof disegno.getPolygonPopupContent === "function") {
-                p.layer.setPopupContent(disegno.getPolygonPopupContent(p));
+                p.layer.setPopupContent(disegno.getPolygonPopupContent(p, p.elevations));
             }
         });
     }
@@ -938,6 +962,18 @@
         document.getElementById("btn-event-new").addEventListener("click", function() {
             if (typeof cloud.handleNewEvent === "function") cloud.handleNewEvent();
         });
+        const btnQuickSave = document.getElementById("btn-quick-save-event");
+        if (btnQuickSave) {
+            btnQuickSave.addEventListener("click", function() {
+                const typeEl = document.getElementById("event-type-select");
+                if (!typeEl || !typeEl.value) {
+                    if (typeof cloud.toggleEventEditorPanel === "function") {
+                        cloud.toggleEventEditorPanel(true);
+                    }
+                }
+                if (typeof cloud.handleSaveEvent === "function") cloud.handleSaveEvent();
+            });
+        }
         document.getElementById("btn-event-save").addEventListener("click", function() {
             if (typeof cloud.handleSaveEvent === "function") cloud.handleSaveEvent();
         });
@@ -992,6 +1028,12 @@
         document.getElementById("btn-draw-triangle").addEventListener("click", function() {
             if (typeof disegno.startFreeDraw === "function") disegno.startFreeDraw("TRIANGLE");
         });
+        const btnFinishLine = document.getElementById("btn-draw-finish-line");
+        if (btnFinishLine) {
+            btnFinishLine.addEventListener("click", function() {
+                if (typeof disegno.finishCurrentLineDraw === "function") disegno.finishCurrentLineDraw();
+            });
+        }
         document.getElementById("btn-draw-cancel").addEventListener("click", function() {
             if (typeof disegno.cancelActiveDraw === "function") disegno.cancelActiveDraw();
         });
@@ -1108,19 +1150,6 @@
                     gpsMeteo.aggiornaGpsMarker(e.latlng.lat, e.latlng.lng, e.accuracy);
                 }
             });
-
-            if (window.innerWidth <= 768) {
-                const tb = document.getElementById("toolbar");
-                const content = document.getElementById("toolbar-content");
-                const titleEl = document.getElementById("toolbar-main-title");
-                const btnTb = document.getElementById("btn-toggle-toolbar");
-                if (tb && content && !tb.classList.contains("collapsed")) {
-                    tb.classList.add("collapsed");
-                    content.style.display = "none";
-                    if (titleEl) titleEl.textContent = "SITAC";
-                    if (btnTb) btnTb.textContent = "Apri Barra";
-                }
-            }
         } catch (err) {
             setDiag("Errore mappa: " + err.message, true);
         }
