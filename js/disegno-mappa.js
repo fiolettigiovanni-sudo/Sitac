@@ -641,7 +641,7 @@
             return '<div class="sitac-shape" style="' + transformCss + '">' +
                 '<img src="' + pngSrc + '" alt="' + escapeHtml(sym.nome) + '" ' +
                 'style="max-width:' + imgW + 'px; max-height:' + imgH + 'px; object-fit:contain; display:block;" ' +
-                'onerror="this.style.display='none'; if(this.nextElementSibling) this.nextElementSibling.style.display='flex';">' +
+                'onerror="this.style.display=\'none\'; if(this.nextElementSibling) this.nextElementSibling.style.display=\'flex\';">' +
                 '<div class="sym-box" style="display:none; min-width:' + w + 'px; min-height:' + h + 'px; align-items:center; justify-content:center; border-color:' + col + '; border-style:' + borderStyle + '; border-width:' + borderWidth + '; color:' + col + ';">' + escapeHtml(sym.sigla || sym.tag || sym.id) + '</div>' +
             '</div>';
         }
@@ -770,14 +770,14 @@
         let handlesHtml = "";
         if (isSelected) {
             handlesHtml += '<div class="word-rotate-stem"></div>';
-            handlesHtml += '<div class="word-rotate-handle" title="Trascina per ruotare" onmousedown="window._sitacStartRotate(event, '' + safeUid + '')" ontouchstart="window._sitacStartRotate(event, '' + safeUid + '')" onclick="event.stopPropagation()"></div>';
+            handlesHtml += '<div class="word-rotate-handle" title="Trascina per ruotare" onmousedown="window._sitacStartRotate(event, \'' + safeUid + '\')" ontouchstart="window._sitacStartRotate(event, \'' + safeUid + '\')" onclick="event.stopPropagation()"></div>';
             dirs.forEach(function(d) {
-                handlesHtml += '<div class="word-h word-h-' + d + '" title="Trascina per ridimensionare o stirare" onmousedown="window._sitacStartWordResize(event, '' + safeUid + '', '' + d + '')" ontouchstart="window._sitacStartWordResize(event, '' + safeUid + '', '' + d + '')" onclick="event.stopPropagation()"></div>';
+                handlesHtml += '<div class="word-h word-h-' + d + '" title="Trascina per ridimensionare o stirare" onmousedown="window._sitacStartWordResize(event, \'' + safeUid + '\', \'' + d + '\')" ontouchstart="window._sitacStartWordResize(event, \'' + safeUid + '\', \'' + d + '\')" onclick="event.stopPropagation()"></div>';
             });
         }
         const captionHtml = entry.nota ? '<div class="sitac-caption" style="transform:scale(' + zf.toFixed(4) + ');transform-origin:top center;">' + escapeHtml(entry.nota) + '</div>' : '';
         const html =
-            '<div class="sitac-wrapper' + (isSelected ? ' selected-item' : '') + '" onclick="window._sitacSelectMarker('' + safeUid + '', event)" ondblclick="window._sitacOpenMarkerPopup('' + safeUid + '', event)">' +
+            '<div class="sitac-wrapper' + (isSelected ? ' selected-item' : '') + '" onclick="window._sitacSelectMarker(\'' + safeUid + '\', event)" ondblclick="window._sitacOpenMarkerPopup(\'' + safeUid + '\', event)">' +
                 '<div class="word-frame">' +
                     handlesHtml +
                     buildSymbolGraphicHtml(entry.sym, entry.stato, effScale, entry.stretchX || 1.0, entry.stretchY || 1.0, entry.rot || 0) +
@@ -826,9 +826,9 @@
                     '<textarea id="pop-internal-' + entry.uid + '" rows="3" placeholder="Annotazioni operative su più righe...">' + escapeHtml(entry.noteInterne || "") + '</textarea>' +
                 '</div>' +
                 '<div style="display:flex; gap:4px; margin-top:5px;">' +
-                    '<button type="button" class="small-btn" style="flex:1; background:#0369a1; color:#fff;" onclick="window._sitacSaveMarkerNote('' + entry.uid + '')">Applica</button>' +
-                    '<button type="button" class="small-btn" style="flex:1; background:#d97706; color:#fff;" onclick="window._sitacToggleMarkerStato('' + entry.uid + '')">Stato</button>' +
-                    '<button type="button" class="small-btn" style="background:#b91c1c; color:#fff;" onclick="window._sitacDeleteMarker('' + entry.uid + '')">Elimina</button>' +
+                    '<button type="button" class="small-btn" style="flex:1; background:#0369a1; color:#fff;" onclick="window._sitacSaveMarkerNote(\'' + entry.uid + '\')">Applica</button>' +
+                    '<button type="button" class="small-btn" style="flex:1; background:#d97706; color:#fff;" onclick="window._sitacToggleMarkerStato(\'' + entry.uid + '\')">Stato</button>' +
+                    '<button type="button" class="small-btn" style="background:#b91c1c; color:#fff;" onclick="window._sitacDeleteMarker(\'' + entry.uid + '\')">Elimina</button>' +
                 '</div>' +
             '</div>';
         html += '</div>';
@@ -1380,10 +1380,10 @@
             html +=
                 '<div class="popup-ctrl">' +
                     '<input type="text" id="poly-note-' + p.uid + '" value="' + escapeHtml(p.nota || "") + '">' +
-                    (isLine ? '<button type="button" class="small-btn" style="width:100%; margin-bottom:4px; background:#0f766e; color:#fff;" onclick="window._sitacToggleLineVertices('' + p.uid + '')">' + (activeLineVertexUid === p.uid ? 'Nascondi vertici' : 'Modifica vertici') + '</button>' : '') +
+                    (isLine ? '<button type="button" class="small-btn" style="width:100%; margin-bottom:4px; background:#0f766e; color:#fff;" onclick="window._sitacToggleLineVertices(\'' + p.uid + '\')">' + (activeLineVertexUid === p.uid ? 'Nascondi vertici' : 'Modifica vertici') + '</button>' : '') +
                     '<div style="display:flex; gap:4px;">' +
-                        '<button type="button" class="small-btn" style="flex:1; background:#0369a1; color:#fff;" onclick="window._sitacSavePolyNote('' + p.uid + '')">Salva Nota</button>' +
-                        '<button type="button" class="small-btn" style="background:#b91c1c; color:#fff;" onclick="window._sitacDeletePoly('' + p.uid + '')">Elimina</button>' +
+                        '<button type="button" class="small-btn" style="flex:1; background:#0369a1; color:#fff;" onclick="window._sitacSavePolyNote(\'' + p.uid + '\')">Salva Nota</button>' +
+                        '<button type="button" class="small-btn" style="background:#b91c1c; color:#fff;" onclick="window._sitacDeletePoly(\'' + p.uid + '\')">Elimina</button>' +
                     '</div>' +
                 '</div>';
         }
@@ -1504,8 +1504,8 @@
                 '<div class="popup-ctrl">' +
                     '<input type="text" id="ftxt-val-' + t.uid + '" value="' + escapeHtml(t.text || "") + '">' +
                     '<div style="display:flex; gap:4px;">' +
-                        '<button type="button" class="small-btn" style="flex:1; background:#0369a1; color:#fff;" onclick="window._sitacSaveFreeText('' + t.uid + '')">Applica</button>' +
-                        '<button type="button" class="small-btn" style="background:#b91c1c; color:#fff;" onclick="window._sitacDeleteFreeText('' + t.uid + '')">Elimina</button>' +
+                        '<button type="button" class="small-btn" style="flex:1; background:#0369a1; color:#fff;" onclick="window._sitacSaveFreeText(\'' + t.uid + '\')">Applica</button>' +
+                        '<button type="button" class="small-btn" style="background:#b91c1c; color:#fff;" onclick="window._sitacDeleteFreeText(\'' + t.uid + '\')">Elimina</button>' +
                     '</div>' +
                 '</div>';
         }
