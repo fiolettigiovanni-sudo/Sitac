@@ -38,6 +38,17 @@
         return true;
     }
 
+    function setMeteoExpanded(expanded) {
+        const widget = document.getElementById("meteo-widget");
+        const logoBtn = document.getElementById("btn-meteo-logo-toggle");
+        const panel = document.getElementById("meteo-panel");
+        if (!widget || !panel) return;
+        const isExpanded = Boolean(expanded);
+        widget.classList.toggle("collapsed", !isExpanded);
+        if (logoBtn) logoBtn.style.display = isExpanded ? "none" : "flex";
+        panel.style.display = isExpanded ? "block" : "none";
+    }
+
     function aggiornaGpsMarker(lat, lng, acc) {
         const app = getApp();
         const latStr = Number(lat).toFixed(6);
@@ -476,7 +487,32 @@
             });
     }
 
+    function bindMeteoUi() {
+        const logoBtn = document.getElementById("btn-meteo-logo-toggle");
+        if (logoBtn && !logoBtn.dataset.bound) {
+            logoBtn.dataset.bound = "1";
+            logoBtn.addEventListener("click", function() {
+                setMeteoExpanded(true);
+                aggiornaMeteoVento();
+            });
+        }
+        const reduceBtn = document.getElementById("btn-toggle-meteo");
+        if (reduceBtn && !reduceBtn.dataset.bound) {
+            reduceBtn.dataset.bound = "1";
+            reduceBtn.addEventListener("click", function() {
+                setMeteoExpanded(false);
+            });
+        }
+    }
+
+    if (document.readyState === "loading") {
+        document.addEventListener("DOMContentLoaded", bindMeteoUi);
+    } else {
+        bindMeteoUi();
+    }
+
     window.SITAC_GPS_METEO = {
+        setMeteoExpanded: setMeteoExpanded,
         aggiornaGpsMarker: aggiornaGpsMarker,
         richiediGps: richiediGps,
         condividiPosizioneGps: condividiPosizioneGps,
