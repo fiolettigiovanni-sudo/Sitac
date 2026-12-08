@@ -81,54 +81,46 @@
 
 <div id="map"></div>
 
-<div id="presentation-banner">
-    <div class="title-row">
-        <span>SITAC &bull; Mappe Operative</span>
-        <button type="button" id="btn-toggle-intro">Riduci</button>
-    </div>
-    <div class="sub-row">SUPPORTO CARTOGRAFICO MULTI-SCENARIO</div>
-    <div id="intro-body">
-        <div style="margin-top:4px;">
-            Supporto cartografico e tattico per volontari e coordinamento su <b>AIB</b>, <b>Rischio idrogeologico/idraulico</b>, <b>Ricerca e soccorso</b> e <b>Logistica</b>.
-        </div>
-        <div class="banner-notes-box">
-            <a href="index.html" class="logo-slot" title="Torna alla pagina iniziale SITAC">
-                <img src="assets/logo-192.png" alt="Logo SITAC — Vai alla Home" onerror="this.style.display='none'; this.parentElement.innerHTML='SITAC<br>HOME';">
-            </a>
-            <div class="notes-area">
-                <div><b>Note operative e formazione:</b> spazio dedicato a comunicazioni di squadra, canali radio, riferimenti addestrativi e avvisi di emergenza.</div>
-                <div style="margin-top:3px; color:#fde68a;">Strumento di supporto e simulazione: non sostituisce i canali ufficiali di comando.</div>
-            </div>
-        </div>
-    </div>
+<!-- BOX SITAC RIDOTTO: SOLO LOGO CLICCABILE VERSO INDEX.HTML -->
+<div id="presentation-banner" title="Torna alla pagina iniziale SITAC">
+    <a href="index.html" class="sitac-logo-only-link" aria-label="Vai alla Home SITAC">
+        <img src="assets/logo-192.png" alt="Logo SITAC" onerror="this.style.display='none'; this.parentElement.textContent='SITAC';">
+    </a>
 </div>
 
-<div id="meteo-widget">
-    <div class="mw-head">
-        <span>Meteo, Vento e Evoluzione</span>
-        <div style="display:flex; gap:4px; align-items:center;">
-            <button type="button" class="mw-btn" id="btn-meteo">Aggiorna da GPS/Mappa</button>
-            <button type="button" class="mw-btn-sec" id="btn-toggle-meteo">Riduci</button>
-        </div>
-    </div>
-    <div id="meteo-body">
-        <div id="meteo-info" style="color:#cbd5e1;">Nessun dato. Clicchi su "Aggiorna da GPS/Mappa".</div>
-        <div class="mw-cols">
-            <div class="mw-col-box">
-                <div class="mw-col-title">Attuali</div>
-                <div id="meteo-current-col">
-                    <div class="mw-row"><span>Vento:</span><b>--</b></div>
-                    <div class="mw-row"><span>Raffiche:</span><b>--</b></div>
-                    <div class="mw-row"><span>Direzione:</span><b>--</b></div>
-                    <div class="mw-row"><span>Temperatura:</span><b>--</b></div>
-                    <div class="mw-row"><span>Precipitazioni:</span><b>--</b></div>
-                    <div class="mw-row"><span>Effemeridi:</span><b>-- / --</b></div>
-                </div>
+<!-- BOX METEO RIDOTTO: SOLO LOGO METEO QUANDO RIDOTTO -->
+<div id="meteo-widget" class="collapsed" title="Meteo e Vento">
+    <button type="button" id="btn-meteo-logo-toggle" class="meteo-logo-btn" aria-label="Apri o riduci Meteo">
+        <span class="meteo-logo-icon" aria-hidden="true">&#9729;</span>
+        <span class="meteo-logo-txt">METEO</span>
+    </button>
+    <div id="meteo-panel" style="display:none;">
+        <div class="mw-head">
+            <span>Meteo, Vento e Evoluzione</span>
+            <div style="display:flex; gap:4px; align-items:center;">
+                <button type="button" class="mw-btn" id="btn-meteo">Aggiorna</button>
+                <button type="button" class="mw-btn-sec" id="btn-toggle-meteo">Riduci</button>
             </div>
-            <div class="mw-col-box">
-                <div class="mw-col-title">Evoluzione futura</div>
-                <div id="meteo-future-col">
-                    <div style="color:#94a3b8; font-size:10px;">In attesa di aggiornamento...</div>
+        </div>
+        <div id="meteo-body">
+            <div id="meteo-info" style="color:#cbd5e1;">Nessun dato. Clicchi su "Aggiorna".</div>
+            <div class="mw-cols">
+                <div class="mw-col-box">
+                    <div class="mw-col-title">Attuali</div>
+                    <div id="meteo-current-col">
+                        <div class="mw-row"><span>Vento:</span><b>--</b></div>
+                        <div class="mw-row"><span>Raffiche:</span><b>--</b></div>
+                        <div class="mw-row"><span>Direzione:</span><b>--</b></div>
+                        <div class="mw-row"><span>Temperatura:</span><b>--</b></div>
+                        <div class="mw-row"><span>Precipitazioni:</span><b>--</b></div>
+                        <div class="mw-row"><span>Effemeridi:</span><b>-- / --</b></div>
+                    </div>
+                </div>
+                <div class="mw-col-box">
+                    <div class="mw-col-title">Evoluzione futura</div>
+                    <div id="meteo-future-col">
+                        <div style="color:#94a3b8; font-size:10px;">In attesa di aggiornamento...</div>
+                    </div>
                 </div>
             </div>
         </div>
@@ -850,26 +842,41 @@
         }
     };
 
+    function setMeteoExpanded(expanded) {
+        const widget = document.getElementById("meteo-widget");
+        const logoBtn = document.getElementById("btn-meteo-logo-toggle");
+        const panel = document.getElementById("meteo-panel");
+        if (!widget || !panel) return;
+        if (expanded) {
+            widget.classList.remove("collapsed");
+            if (logoBtn) logoBtn.style.display = "none";
+            panel.style.display = "block";
+        } else {
+            widget.classList.add("collapsed");
+            if (logoBtn) logoBtn.style.display = "flex";
+            panel.style.display = "none";
+        }
+    }
+
     function initApp() {
         const cloud = getCloud();
         const gpsMeteo = getGpsMeteo();
         const disegno = getDisegno();
 
-        document.getElementById("btn-toggle-intro").addEventListener("click", function() {
-            const body = document.getElementById("intro-body");
-            const hidden = body.style.display === "none";
-            body.style.display = hidden ? "block" : "none";
-            this.textContent = hidden ? "Riduci" : "Info";
-        });
+        const btnMeteoLogo = document.getElementById("btn-meteo-logo-toggle");
+        if (btnMeteoLogo) {
+            btnMeteoLogo.addEventListener("click", function() {
+                setMeteoExpanded(true);
+                if (typeof gpsMeteo.aggiornaMeteoVento === "function") {
+                    gpsMeteo.aggiornaMeteoVento();
+                }
+            });
+        }
 
         const btnToggleMeteo = document.getElementById("btn-toggle-meteo");
         if (btnToggleMeteo) {
             btnToggleMeteo.addEventListener("click", function() {
-                const body = document.getElementById("meteo-body");
-                if (!body) return;
-                const hidden = body.style.display === "none";
-                body.style.display = hidden ? "block" : "none";
-                this.textContent = hidden ? "Riduci" : "Espandi";
+                setMeteoExpanded(false);
             });
         }
 
