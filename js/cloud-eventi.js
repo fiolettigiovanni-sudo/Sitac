@@ -82,7 +82,12 @@
     }
 
     function writeFoldersList(list) {
-        const clean = Array.from(new Set(["prove", "Corteno Golgi", "Niardo"].concat(list || []).map(function(x) { return String(x || "").trim(); }).filter(Boolean)));
+        const clean = Array.from(new Set(
+            ["prove", "Corteno Golgi", "Niardo"]
+                .concat(list || [])
+                .map(function(x) { return String(x || "").trim(); })
+                .filter(Boolean)
+        ));
         cloudState.folders = clean;
         memoryStorage[FOLDERS_KEY] = JSON.stringify(clean);
         try {
@@ -109,7 +114,9 @@
         }
 
         if (assignSel) {
-            const targetVal = selectedFolder || assignSel.value || "";
+            const targetVal = (selectedFolder !== undefined && selectedFolder !== null)
+                ? selectedFolder
+                : (assignSel.value || "");
             assignSel.innerHTML = '<option value="">-- Seleziona cartella --</option>';
             folders.forEach(function(f) {
                 const opt = document.createElement("option");
@@ -177,11 +184,12 @@
             : (String(rawTest).toLowerCase() === "true" || Boolean(snap.isTest));
         const folder = String(row.folder || snap.folder || (isTest ? "prove" : "Corteno Golgi")).trim() || "prove";
         const rawTitle = row.title || snap.title || row.event_id;
+        const editPassword = String(row.edit_password || row.password || snap.editPassword || "").trim();
 
         return {
             id: row.event_id,
             title: cleanDisplayTitle(rawTitle) || rawTitle,
-            editPassword: snap.editPassword || "",
+            editPassword: editPassword,
             isTest: isTest,
             folder: folder,
             savedAt: row.created_at || snap.savedAt || "",
@@ -207,16 +215,22 @@
         const app = getApp();
         const statusEl = document.getElementById("cloud-sync-status");
         if (statusEl) statusEl.textContent = "Salvataggio...";
-        await fetch(SCRIPT_URL, {
-            method: "POST",
-            mode: "no-cors",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ ...payload, user: getCurrentUserPayload() })
-        });
-        setTimeout(function() {
-            const currentEvId = typeof app.getCurrentEventId === "function" ? app.getCurrentEventId() : "";
-            syncFromCloud(currentEvId, false);
-        }, 1100);
+        try {
+            await fetch(SCRIPT_URL, {
+                method: "POST",
+                mode: "no-cors",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ ...payload, user: getCurrentUserPayload() })
+            });
+            setTimeout(function() {
+                const currentEvId = typeof app.getCurrentEventId === "function" ? app.getCurrentEventId() : "";
+                syncFromCloud(currentEvId, false);
+            }, 1100);
+        } catch (err) {
+            if (statusEl) {
+                statusEl.innerHTML = "<span style='color:#b91c1c;'>Errore invio</span>";
+            }
+        }
     }
 
     async function syncFromCloud(preferredEventId, autoLoadFirst) {
@@ -224,6 +238,8 @@
         const statusEl = document.getElementById("cloud-sync-status");
         if (statusEl) statusEl.textContent = "Aggiornamento...";
         const currentEvId = typeof app.getCurrentEventId === "function" ? app.getCurrentEventId() : "";
+        const folderSel = document.getElementById("event-folder-select");
+        const activeAssignFolder = folderSel ? folderSel.value : "";
 
         try {
             const res = await fetch(SCRIPT_URL + "?t=" + Date.now());
@@ -243,7 +259,7 @@
                 .reverse();
 
             safeWriteStorage(mappedEvents);
-            refreshFolderDropdowns();
+            refreshFolderDropdowns(activeAssignFolder);
             const targetId = preferredEventId || currentEvId;
             refreshEventDropdown(targetId);
 
@@ -272,7 +288,7 @@
                 statusEl.innerHTML = "<span style='color:#b91c1c;'>Offline (" + escapeHtml(err.message) + ")</span>";
             }
             const localCached = safeReadStorage();
-            refreshFolderDropdowns();
+            refreshFolderDropdowns(activeAssignFolder);
             refreshEventDropdown(currentEvId);
             if (autoLoadFirst && localCached.length > 0 && !currentEvId) {
                 const firstSafe = localCached.find(function(e) { return e.isTest; });
@@ -324,9 +340,9 @@
             entriesBox.innerHTML = "<div class='event-meta'>Nessun intervento registrato.</div>";
         } else {
             entriesBox.innerHTML = evEntries.map(function(en) {
-                const safeEntryId = String(en.entry_id || "").replace(/'/g, "\\'");
+                const encodedId = encodeURIComponent(String(en.entry_id || ""));
                 const editBtn = isEditable
-                    ? ' <button type="button" class="small-btn" style="padding:1px 5px;font-size:10px;background:#475569;color:#fff;" onclick="window._sitacEditCloudEntry(\'' + safeEntryId + '\')">Modifica</button>'
+                    ? ' <button type="button" class="small-btn" style="padding:1px 5px;font-size:10px;background:#475569;color:#fff;" onclick="window._sitacEditCloudEntry(\'' + encodedId + '\')">Modifica</button>'
                     : '';
                 return '<div class="cloud-entry-card">' +
                     '<b>' + escapeHtml(en.author_name || en.author_email || "Operatore") + '</b>: ' +
@@ -356,10 +372,11 @@
         }
     }
 
-    window._sitacEditCloudEntry = function(entryId) {
+    window._sitacEditCloudEntry = function(encodedEntryId) {
         const app = getApp();
         if (!app.getIsEditable || !app.getIsEditable()) return alert("Sbloccare con password per modificare.");
-        const en = (cloudState.entries || []).find(function(item) { return item.entry_id === entryId; });
+        const entryId = decodeURIComponent(String(encodedEntryId || ""));
+        const en = (cloudState.entries || []).find(function(item) { return String(item.entry_id || "") === entryId; });
         if (!en) return;
         const nextNote = prompt("Modifica testo intervento:", en.note || "");
         if (nextNote === null || nextNote.trim() === "" || nextNote.trim() === (en.note || "")) return;
@@ -493,8 +510,9 @@
         snap.isTest = isTest;
         snap.folder = chosenFolder;
 
+        const eventPassword = String(snap.editPassword || "").trim();
         const linesCount = Array.isArray(snap.lines) ? snap.lines.length : 0;
-        app.setCurrentEventState(currentEvId, snap.editPassword || "", isTest, chosenFolder);
+        app.setCurrentEventState(currentEvId, eventPassword, isTest, chosenFolder);
         const summaryNote = "[" + chosenFolder + "] Simboli: " + snap.markers.length + ", Forme: " + snap.polygons.length + ", Linee: " + linesCount + ", Scritte: " + snap.textLabels.length + " (" + snap.savedAt + ")";
         const packedSummary = buildCloudSummary(summaryNote, snap);
         const me = getCurrentUserPayload();
@@ -518,6 +536,7 @@
                 summary: packedSummary,
                 is_test: isTest,
                 folder: chosenFolder,
+                edit_password: eventPassword,
                 role: me.role
             });
         } else {
@@ -527,6 +546,7 @@
                 summary: packedSummary,
                 is_test: isTest,
                 folder: chosenFolder,
+                edit_password: eventPassword,
                 role: me.role,
                 status: "Aperto"
             });
