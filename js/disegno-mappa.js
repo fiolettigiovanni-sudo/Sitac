@@ -1526,4 +1526,169 @@
         let layer = null;
         if (shapeType === "LINE") {
             if (pObj.points.length < 2) return null;
-            layer = L.
+            layer = L.polyline(pObj.points, {
+                color: pObj.color,
+                weight: 3.5
+            }).addTo(map);
+        } else if (shapeType === "CIRCLE") {
+            layer = L.circle(pObj.points[0], {
+                radius: pObj.radius || 100,
+                color: pObj.color,
+                weight: 2.5,
+                fillColor: pObj.color,
+                fillOpacity: 0.2
+            }).addTo(map);
+        } else {
+            if (pObj.points.length < 3) return null;
+            layer = L.polygon(pObj.points, {
+                color: pObj.color,
+                weight: 2.5,
+                fillColor: pObj.color,
+                fillOpacity: 0.22
+            }).addTo(map);
+        }
+
+        pObj.layer = layer;
+        reg[uid] = pObj;
+        layer.bindPopup(getPolygonPopupContent(pObj));
+
+        if (shapeType === "LINE") {
+            layer.on("click", function(ev) {
+                if (ev && ev.originalEvent) {
+                    L.DomEvent.stopPropagation(ev.originalEvent);
+                }
+                if (isEditable()) {
+                    showLineVertexHandles(pObj);
+                }
+                layer.setPopupContent(getPolygonPopupContent(pObj, pObj.elevations));
+                layer.openPopup();
+                refreshLinePopupWithElevations(pObj);
+            });
+            refreshLinePopupWithElevations(pObj);
+        }
+
+        if (opts.openPopup) {
+            layer.openPopup();
+            if (shapeType === "LINE") {
+                if (isEditable()) showLineVertexHandles(pObj);
+                refreshLinePopupWithElevations(pObj);
+            }
+        }
+        return pObj;
+    }
+
+    function getFreeTextPopupContent(t) {
+        let html =
+            '<div style="min-width:190px; font-size:12px;">' +
+                '<b>Scritta su mappa</b><br>' +
+                '<span style="font-size:10px; color:#475569;">' + escapeHtml(t.autore || "Operatore") + (t.ora ? ' (' + escapeHtml(t.ora) + ')' : '') + '</span>';
+        if (isEditable()) {
+            html +=
+                '<div class="popup-ctrl">' +
+                    '<input type="text" id="ftxt-val-' + t.uid + '" value="' + escapeHtml(t.text || "") + '">' +
+                    '<div style="display:flex; gap:4px;">' +
+                        '<button type="button" class="small-btn" style="flex:1; background:#0369a1; color:#fff;" onclick="window._sitacSaveFreeText(\'' + t.uid + '\')">Applica</button>' +
+                        '<button type="button" class="small-btn" style="background:#b91c1c; color:#fff;" onclick="window._sitacDeleteFreeText(\'' + t.uid + '\')">Elimina</button>' +
+                    '</div>' +
+                '</div>';
+        }
+        html += '</div>';
+        return html;
+    }
+
+    function buildFreeTextDivIcon(t) {
+        return L.divIcon({
+            className: "sitac-icon",
+            html: '<div class="free-text-badge" style="color:#ffffff; border-color:' + escapeHtml(t.color || "#dc2626") + '; background:' + escapeHtml(t.color || "#dc2626") + ';">' + escapeHtml(t.text || "Testo") + '</div>',
+            iconSize: [120, 24],
+            iconAnchor: [60, 12]
+        });
+    }
+
+    window._sitacSaveFreeText = function(uid) {
+        const app = getApp();
+        const reg = typeof app.getTextLabelsRegistry === "function" ? app.getTextLabelsRegistry() : {};
+        if (!isEditable() || !reg[uid]) return;
+        const t = reg[uid];
+        const inp = document.getElementById("ftxt-val-" + uid);
+        if (inp && inp.value.trim()) t.text = inp.value.trim();
+        t.marker.setIcon(buildFreeTextDivIcon(t));
+        t.marker.setPopupContent(getFreeTextPopupContent(t));
+        if (typeof app.registraLog === "function") {
+            app.registraLog("Aggiornata scritta: " + t.text);
+        }
+    };
+
+    window._sitacDeleteFreeText = function(uid) {
+        const app = getApp();
+        const map = getMap();
+        const reg = typeof app.getTextLabelsRegistry === "function" ? app.getTextLabelsRegistry() : {};
+        if (!isEditable() || !reg[uid]) return;
+        const t = reg[uid];
+        if (map && t.marker) map.removeLayer(t.marker);
+        delete reg[uid];
+        if (typeof app.registraLog === "function") {
+            app.registraLog("Rimossa scritta: " + t.text);
+        }
+    };
+
+    function addFreeTextToMap(opts) {
+        const app = getApp();
+        const map = getMap();
+        if (!map || typeof L === "undefined") return null;
+        const reg = typeof app.getTextLabelsRegistry === "function" ? app.getTextLabelsRegistry() : {};
+        const uid = opts.uid || ("T-" + Date.now() + "-" + app.nextTextLabelCounter());
+        const tObj = {
+            uid: uid,
+            text: opts.text || "Nota",
+            color: opts.color || "#dc2626",
+            autore: opts.autore || app.getCurrentOperator() || "Operatore",
+            ora: opts.ora || new Date().toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" }),
+            marker: null
+        };
+        const m = L.marker(opts.latlng, {
+            draggable: isEditable(),
+            icon: buildFreeTextDivIcon(tObj)
+        }).addTo(map);
+        tObj.marker = m;
+        reg[uid] = tObj;
+        m.bindPopup(getFreeTextPopupContent(tObj));
+        if (opts.openPopup) m.openPopup();
+        return tObj;
+    }
+
+    function clearSelectedMarker() {
+        selectedMarkerUid = null;
+        clearLineVertexHandles();
+    }
+
+    function getActiveDrawMode() {
+        return activeDrawMode;
+    }
+
+    function getDrawPointsCopy() {
+        return drawPoints.slice();
+    }
+
+    window.SITAC_DISEGNO = {
+        populateSubscenarios: populateSubscenarios,
+        renderOverlayControls: renderOverlayControls,
+        renderSimboli: renderSimboli,
+        aggiornaIconaMarker: aggiornaIconaMarker,
+        getMarkerPopupHtml: getMarkerPopupHtml,
+        getPolygonPopupContent: getPolygonPopupContent,
+        getFreeTextPopupContent: getFreeTextPopupContent,
+        addMarkerFromData: addMarkerFromData,
+        addShapeToMap: addShapeToMap,
+        addFreeTextToMap: addFreeTextToMap,
+        startFreeDraw: startFreeDraw,
+        finishCurrentLineDraw: finishCurrentLineDraw,
+        cancelActiveDraw: cancelActiveDraw,
+        handleMapClickForDraw: handleMapClickForDraw,
+        finalizeDrawnShape: finalizeDrawnShape,
+        applyLiveTransformToMarkerDom: applyLiveTransformToMarkerDom,
+        clearSelectedMarker: clearSelectedMarker,
+        getActiveDrawMode: getActiveDrawMode,
+        getDrawPointsCopy: getDrawPointsCopy
+    };
+})();
