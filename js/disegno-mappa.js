@@ -12,9 +12,11 @@
     let activeLineVertexHandles = [];
     let activeLineVertexUid = null;
     const elevationCache = {};
+    let openElevationCooldownUntil = 0;
 
     const activeLegendLayers = {};
     let legendControl = null;
+    let legendCustomPos = null;
 
     function getApp() {
         return window.SITAC_APP || {};
@@ -301,6 +303,79 @@
         return { macro: "PAI", subgroup: cfg.subgroup || null };
     }
 
+    function makeLegendDraggable(box) {
+        if (!box || box._sitacDragBound) return;
+        box._sitacDragBound = true;
+
+        let dragState = null;
+
+        function onStart(ev) {
+            if (ev.target && ev.target.closest && ev.target.closest("button, input, select, a")) {
+                return;
+            }
+            const pt = (ev.touches && ev.touches[0]) ? ev.touches[0] : ev;
+            const rect = box.getBoundingClientRect();
+            const map = getMap();
+            const mapRect = (map && map.getContainer) ? map.getContainer().getBoundingClientRect() : { left: 0, top: 0 };
+
+            const currentLeft = rect.left - mapRect.left;
+            const currentTop = rect.top - mapRect.top;
+
+            box.style.position = "absolute";
+            box.style.left = currentLeft + "px";
+            box.style.top = currentTop + "px";
+            box.style.right = "auto";
+            box.style.bottom = "auto";
+            box.style.margin = "0";
+            box.style.zIndex = "1000";
+
+            if (map && map.dragging) map.dragging.disable();
+            if (ev.cancelable) ev.preventDefault();
+            ev.stopPropagation();
+
+            dragState = {
+                startX: pt.clientX,
+                startY: pt.clientY,
+                origLeft: currentLeft,
+                origTop: currentTop,
+                mapRect: mapRect
+            };
+        }
+
+        function onMove(ev) {
+            if (!dragState) return;
+            const pt = (ev.touches && ev.touches[0]) ? ev.touches[0] : ev;
+            if (ev.cancelable) ev.preventDefault();
+
+            const dx = pt.clientX - dragState.startX;
+            const dy = pt.clientY - dragState.startY;
+
+            const maxLeft = Math.max(0, dragState.mapRect.width - box.offsetWidth);
+            const maxTop = Math.max(0, dragState.mapRect.height - box.offsetHeight);
+
+            const nextLeft = Math.max(0, Math.min(maxLeft, dragState.origLeft + dx));
+            const nextTop = Math.max(0, Math.min(maxTop, dragState.origTop + dy));
+
+            box.style.left = Math.round(nextLeft) + "px";
+            box.style.top = Math.round(nextTop) + "px";
+            legendCustomPos = { left: Math.round(nextLeft), top: Math.round(nextTop) };
+        }
+
+        function onEnd() {
+            if (!dragState) return;
+            const map = getMap();
+            if (map && map.dragging) map.dragging.enable();
+            dragState = null;
+        }
+
+        box.addEventListener("mousedown", onStart);
+        box.addEventListener("touchstart", onStart, { passive: false });
+        document.addEventListener("mousemove", onMove, { passive: false });
+        document.addEventListener("mouseup", onEnd);
+        document.addEventListener("touchmove", onMove, { passive: false });
+        document.addEventListener("touchend", onEnd);
+    }
+
     function ensureLegendControl() {
         const map = getMap();
         if (!map || typeof L === "undefined") return null;
@@ -308,12 +383,22 @@
             legendControl = L.control({ position: "bottomleft" });
             legendControl.onAdd = function() {
                 const div = L.DomUtil.create("div", "sitac-pgra-legend");
-                div.style.cssText = "background:rgba(255,255,255,0.95); border:1px solid #94a3b8; border-radius:6px; padding:7px 9px; font-size:11px; color:#0f172a; max-width:250px; box-shadow:0 2px 6px rgba(15,23,42,0.18); display:none;";
+                div.style.cssText = "background:rgba(255,255,255,0.95); border:1px solid #94a3b8; border-radius:6px; padding:7px 9px; font-size:11px; color:#0f172a; max-width:250px; box-shadow:0 2px 6px rgba(15,23,42,0.18); display:none; cursor:move; user-select:none; touch-action:none;";
                 L.DomEvent.disableClickPropagation(div);
                 L.DomEvent.disableScrollPropagation(div);
+                makeLegendDraggable(div);
                 return div;
             };
             legendControl.addTo(map);
+        }
+        if (legendControl && legendControl._container && legendCustomPos) {
+            legendControl._container.style.position = "absolute";
+            legendControl._container.style.left = legendCustomPos.left + "px";
+            legendControl._container.style.top = legendCustomPos.top + "px";
+            legendControl._container.style.right = "auto";
+            legendControl._container.style.bottom = "auto";
+            legendControl._container.style.margin = "0";
+            legendControl._container.style.zIndex = "1000";
         }
         return legendControl;
     }
@@ -371,6 +456,17 @@
                 toggleBtn.textContent = hidden ? "Riduci" : "Espandi";
             });
         }
+    }
+
+    function buildWmsUrl(baseUrl) {
+        const clean = String(baseUrl || "").trim().replace(/\/+$/, "");
+        if (/\/WMSServer$/i.test(clean) || /\bservice=WMS\b/i.test(clean)) {
+            return clean;
+        }
+        if (/\/MapServer$/i.test(clean)) {
+            return clean + "/WMSServer";
+        }
+        return clean;
     }
 
     function createLayerItemElement(cfg) {
@@ -442,99 +538,49 @@
                                 });
                                 overlayRegistry[cfg.id] = geoLayer;
                                 geoLayer.addTo(map);
-                                if (typeof app.registraLog === "function") {
-                                    app.registraLog("Caricato GeoJSON: " + cfg.label);
-                                }
                             })
-                            .catch(function(err) {
-                                if (typeof app.registraLog === "function") {
-                                    app.registraLog("Errore GeoJSON " + cfg.label + " (" + cfg.url + "): " + err.message);
-                                }
-                            });
+                            .catch(function() {});
                     } else {
                         applyOverlayOpacity(overlayRegistry[cfg.id], opVal);
                         overlayRegistry[cfg.id].addTo(map);
-                        if (typeof app.registraLog === "function") {
-                            app.registraLog("Attivato layer: " + cfg.label);
-                        }
                     }
                     return;
                 }
 
                 if (cfg.type === "arcgis_mapserver") {
                     if (!overlayRegistry[cfg.id]) {
-                        const baseUrl = String(cfg.url || "").replace(/\/+$/, "");
-                        const ArcgisExportLayer = L.GridLayer.extend({
-                            createTile: function(coords, done) {
-                                const tile = document.createElement("img");
-                                tile.alt = "";
-                                const tileSize = this.getTileSize();
-                                const nwPoint = coords.multiplyBy(tileSize.x);
-                                const sePoint = nwPoint.add([tileSize.x, tileSize.y]);
-                                const nw = map.unproject(nwPoint, coords.z);
-                                const se = map.unproject(sePoint, coords.z);
-                                const p1 = L.CRS.EPSG3857.project(nw);
-                                const p2 = L.CRS.EPSG3857.project(se);
-                                const minX = Math.min(p1.x, p2.x);
-                                const maxX = Math.max(p1.x, p2.x);
-                                const minY = Math.min(p1.y, p2.y);
-                                const maxY = Math.max(p1.y, p2.y);
-                                const bbox = [minX, minY, maxX, maxY].join(",");
-                                const params = new URLSearchParams({
-                                    f: "image",
-                                    format: "png32",
-                                    transparent: "true",
-                                    bbox: bbox,
-                                    bboxSR: "3857",
-                                    imageSR: "3857",
-                                    size: tileSize.x + "," + tileSize.y
-                                });
-                                tile.onload = function() { done(null, tile); };
-                                tile.onerror = function() {
-                                    if (typeof app.registraLog === "function") {
-                                        app.registraLog("Avviso: layer " + cfg.label + " non disponibile o bloccato dal server.");
-                                    }
-                                    done(null, tile);
-                                };
-                                tile.src = baseUrl + "/export?" + params.toString();
-                                return tile;
-                            }
-                        });
-                        overlayRegistry[cfg.id] = new ArcgisExportLayer({
+                        const wmsUrl = buildWmsUrl(cfg.url);
+                        const layersParam = cfg.arcgisLayers ? String(cfg.arcgisLayers).trim() : "0";
+                        overlayRegistry[cfg.id] = L.tileLayer.wms(wmsUrl, {
+                            layers: layersParam,
+                            styles: "",
+                            format: "image/png",
+                            transparent: true,
+                            version: "1.1.1",
+                            srs: L.CRS.EPSG3857,
                             opacity: opVal,
                             attribution: cfg.attribution || "Geoportale Lombardia"
                         });
                     }
                     applyOverlayOpacity(overlayRegistry[cfg.id], opVal);
                     overlayRegistry[cfg.id].addTo(map);
-                    if (typeof app.registraLog === "function") {
-                        app.registraLog("Attivato layer: " + cfg.label);
-                    }
                     return;
                 }
 
                 if (!overlayRegistry[cfg.id]) {
-                    overlayRegistry[cfg.id] = L.tileLayer.wms(cfg.url, {
+                    overlayRegistry[cfg.id] = L.tileLayer.wms(buildWmsUrl(cfg.url), {
                         layers: cfg.wmsLayers || "0",
                         styles: "",
                         format: "image/png",
                         transparent: true,
-                        version: "1.3.0",
-                        crs: L.CRS.EPSG3857,
+                        version: "1.1.1",
+                        srs: L.CRS.EPSG3857,
                         opacity: opVal,
                         attribution: cfg.attribution || "Geoportale Lombardia"
-                    });
-                    overlayRegistry[cfg.id].on("tileerror", function() {
-                        if (typeof app.registraLog === "function") {
-                            app.registraLog("Avviso: layer " + cfg.label + " non disponibile o bloccato dal server.");
-                        }
                     });
                 }
                 applyOverlayOpacity(overlayRegistry[cfg.id], opVal);
                 overlayRegistry[cfg.id].addTo(map);
-                if (typeof app.registraLog === "function") {
-                    app.registraLog("Attivato layer: " + cfg.label);
-                }
             } else {
                 if (activeLegendLayers[cfg.id]) {
                     delete activeLegendLayers[cfg.id];
@@ -542,9 +588,6 @@
                 }
                 if (overlayRegistry[cfg.id]) {
                     map.removeLayer(overlayRegistry[cfg.id]);
-                    if (typeof app.registraLog === "function") {
-                        app.registraLog("Disattivato layer: " + cfg.label);
-                    }
                 }
             }
         });
@@ -584,7 +627,9 @@
 
     function renderOverlayControls() {
         const container = document.getElementById("wms-layers-list");
-        const configs = getConfig().OVERLAY_CONFIGS || [];
+        const configs = (getConfig().OVERLAY_CONFIGS || []).filter(function(cfg) {
+            return cfg && cfg.type !== "placeholder";
+        });
         if (!container) return;
         container.innerHTML = "";
 
@@ -1182,12 +1227,64 @@
         return total;
     }
 
+    function fetchElevationsFromOpenMeteo(points, keys) {
+        const lats = points.map(function(pt) { return Number(pt[0]).toFixed(4); }).join(",");
+        const lngs = points.map(function(pt) { return Number(pt[1]).toFixed(4); }).join(",");
+        const url = "https://api.open-meteo.com/v1/elevation?latitude=" + encodeURIComponent(lats) + "&longitude=" + encodeURIComponent(lngs);
+        return fetch(url)
+            .then(function(res) {
+                if (!res.ok) throw new Error("HTTP " + res.status);
+                return res.json();
+            })
+            .then(function(data) {
+                const elevs = (data && Array.isArray(data.elevation)) ? data.elevation : null;
+                if (!elevs || elevs.length !== keys.length) throw new Error("Risposta quote non valida");
+                return keys.map(function(k, idx) {
+                    const val = elevs[idx];
+                    const elev = (typeof val === "number" && isFinite(val)) ? val : null;
+                    if (elev !== null) elevationCache[k] = elev;
+                    return elev;
+                });
+            });
+    }
+
+    function fetchElevationsFromOpenElevation(keys) {
+        if (Date.now() < openElevationCooldownUntil) {
+            return Promise.resolve(keys.map(function(k) {
+                return Object.prototype.hasOwnProperty.call(elevationCache, k) ? elevationCache[k] : null;
+            }));
+        }
+        const locationsParam = keys.join("|");
+        const url = "https://api.open-elevation.com/api/v1/lookup?locations=" + encodeURIComponent(locationsParam);
+        return fetch(url)
+            .then(function(res) {
+                if (res.status === 429) {
+                    openElevationCooldownUntil = Date.now() + 60000;
+                    throw new Error("HTTP 429");
+                }
+                if (!res.ok) throw new Error("HTTP " + res.status);
+                return res.json();
+            })
+            .then(function(data) {
+                const results = (data && Array.isArray(data.results)) ? data.results : null;
+                if (!results || results.length !== keys.length) throw new Error("Risposta quote non valida");
+                return keys.map(function(k, idx) {
+                    const item = results[idx];
+                    const elev = (item && typeof item.elevation === "number" && isFinite(item.elevation))
+                        ? item.elevation
+                        : null;
+                    if (elev !== null) elevationCache[k] = elev;
+                    return elev;
+                });
+            });
+    }
+
     function fetchElevationsForPoints(points) {
         const keys = points.map(function(pt) {
-            return Number(pt[0]).toFixed(5) + "," + Number(pt[1]).toFixed(5);
+            return Number(pt[0]).toFixed(4) + "," + Number(pt[1]).toFixed(4);
         });
         const allCached = keys.every(function(k) {
-            return Object.prototype.hasOwnProperty.call(elevationCache, k);
+            return Object.prototype.hasOwnProperty.call(elevationCache, k) && typeof elevationCache[k] === "number";
         });
         if (allCached) {
             return Promise.resolve(keys.map(function(k) { return elevationCache[k]; }));
@@ -1198,23 +1295,9 @@
             }));
         }
 
-        const locationsParam = keys.join("|");
-        const url = "https://api.open-elevation.com/api/v1/lookup?locations=" + encodeURIComponent(locationsParam);
-        return fetch(url)
-            .then(function(res) {
-                if (!res.ok) throw new Error("HTTP " + res.status);
-                return res.json();
-            })
-            .then(function(data) {
-                const results = (data && Array.isArray(data.results)) ? data.results : [];
-                return keys.map(function(k, idx) {
-                    const item = results[idx];
-                    const elev = (item && typeof item.elevation === "number" && isFinite(item.elevation))
-                        ? item.elevation
-                        : null;
-                    elevationCache[k] = elev;
-                    return elev;
-                });
+        return fetchElevationsFromOpenMeteo(points, keys)
+            .catch(function() {
+                return fetchElevationsFromOpenElevation(keys);
             })
             .catch(function() {
                 return keys.map(function(k) {
@@ -1443,169 +1526,4 @@
         let layer = null;
         if (shapeType === "LINE") {
             if (pObj.points.length < 2) return null;
-            layer = L.polyline(pObj.points, {
-                color: pObj.color,
-                weight: 3.5
-            }).addTo(map);
-        } else if (shapeType === "CIRCLE") {
-            layer = L.circle(pObj.points[0], {
-                radius: pObj.radius || 100,
-                color: pObj.color,
-                weight: 2.5,
-                fillColor: pObj.color,
-                fillOpacity: 0.2
-            }).addTo(map);
-        } else {
-            if (pObj.points.length < 3) return null;
-            layer = L.polygon(pObj.points, {
-                color: pObj.color,
-                weight: 2.5,
-                fillColor: pObj.color,
-                fillOpacity: 0.22
-            }).addTo(map);
-        }
-
-        pObj.layer = layer;
-        reg[uid] = pObj;
-        layer.bindPopup(getPolygonPopupContent(pObj));
-
-        if (shapeType === "LINE") {
-            layer.on("click", function(ev) {
-                if (ev && ev.originalEvent) {
-                    L.DomEvent.stopPropagation(ev.originalEvent);
-                }
-                if (isEditable()) {
-                    showLineVertexHandles(pObj);
-                }
-                layer.setPopupContent(getPolygonPopupContent(pObj, pObj.elevations));
-                layer.openPopup();
-                refreshLinePopupWithElevations(pObj);
-            });
-            refreshLinePopupWithElevations(pObj);
-        }
-
-        if (opts.openPopup) {
-            layer.openPopup();
-            if (shapeType === "LINE") {
-                if (isEditable()) showLineVertexHandles(pObj);
-                refreshLinePopupWithElevations(pObj);
-            }
-        }
-        return pObj;
-    }
-
-    function getFreeTextPopupContent(t) {
-        let html =
-            '<div style="min-width:190px; font-size:12px;">' +
-                '<b>Scritta su mappa</b><br>' +
-                '<span style="font-size:10px; color:#475569;">' + escapeHtml(t.autore || "Operatore") + (t.ora ? ' (' + escapeHtml(t.ora) + ')' : '') + '</span>';
-        if (isEditable()) {
-            html +=
-                '<div class="popup-ctrl">' +
-                    '<input type="text" id="ftxt-val-' + t.uid + '" value="' + escapeHtml(t.text || "") + '">' +
-                    '<div style="display:flex; gap:4px;">' +
-                        '<button type="button" class="small-btn" style="flex:1; background:#0369a1; color:#fff;" onclick="window._sitacSaveFreeText(\'' + t.uid + '\')">Applica</button>' +
-                        '<button type="button" class="small-btn" style="background:#b91c1c; color:#fff;" onclick="window._sitacDeleteFreeText(\'' + t.uid + '\')">Elimina</button>' +
-                    '</div>' +
-                '</div>';
-        }
-        html += '</div>';
-        return html;
-    }
-
-    function buildFreeTextDivIcon(t) {
-        return L.divIcon({
-            className: "sitac-icon",
-            html: '<div class="free-text-badge" style="color:#ffffff; border-color:' + escapeHtml(t.color || "#dc2626") + '; background:' + escapeHtml(t.color || "#dc2626") + ';">' + escapeHtml(t.text || "Testo") + '</div>',
-            iconSize: [120, 24],
-            iconAnchor: [60, 12]
-        });
-    }
-
-    window._sitacSaveFreeText = function(uid) {
-        const app = getApp();
-        const reg = typeof app.getTextLabelsRegistry === "function" ? app.getTextLabelsRegistry() : {};
-        if (!isEditable() || !reg[uid]) return;
-        const t = reg[uid];
-        const inp = document.getElementById("ftxt-val-" + uid);
-        if (inp && inp.value.trim()) t.text = inp.value.trim();
-        t.marker.setIcon(buildFreeTextDivIcon(t));
-        t.marker.setPopupContent(getFreeTextPopupContent(t));
-        if (typeof app.registraLog === "function") {
-            app.registraLog("Aggiornata scritta: " + t.text);
-        }
-    };
-
-    window._sitacDeleteFreeText = function(uid) {
-        const app = getApp();
-        const map = getMap();
-        const reg = typeof app.getTextLabelsRegistry === "function" ? app.getTextLabelsRegistry() : {};
-        if (!isEditable() || !reg[uid]) return;
-        const t = reg[uid];
-        if (map && t.marker) map.removeLayer(t.marker);
-        delete reg[uid];
-        if (typeof app.registraLog === "function") {
-            app.registraLog("Rimossa scritta: " + t.text);
-        }
-    };
-
-    function addFreeTextToMap(opts) {
-        const app = getApp();
-        const map = getMap();
-        if (!map || typeof L === "undefined") return null;
-        const reg = typeof app.getTextLabelsRegistry === "function" ? app.getTextLabelsRegistry() : {};
-        const uid = opts.uid || ("T-" + Date.now() + "-" + app.nextTextLabelCounter());
-        const tObj = {
-            uid: uid,
-            text: opts.text || "Nota",
-            color: opts.color || "#dc2626",
-            autore: opts.autore || app.getCurrentOperator() || "Operatore",
-            ora: opts.ora || new Date().toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" }),
-            marker: null
-        };
-        const m = L.marker(opts.latlng, {
-            draggable: isEditable(),
-            icon: buildFreeTextDivIcon(tObj)
-        }).addTo(map);
-        tObj.marker = m;
-        reg[uid] = tObj;
-        m.bindPopup(getFreeTextPopupContent(tObj));
-        if (opts.openPopup) m.openPopup();
-        return tObj;
-    }
-
-    function clearSelectedMarker() {
-        selectedMarkerUid = null;
-        clearLineVertexHandles();
-    }
-
-    function getActiveDrawMode() {
-        return activeDrawMode;
-    }
-
-    function getDrawPointsCopy() {
-        return drawPoints.slice();
-    }
-
-    window.SITAC_DISEGNO = {
-        populateSubscenarios: populateSubscenarios,
-        renderOverlayControls: renderOverlayControls,
-        renderSimboli: renderSimboli,
-        aggiornaIconaMarker: aggiornaIconaMarker,
-        getMarkerPopupHtml: getMarkerPopupHtml,
-        getPolygonPopupContent: getPolygonPopupContent,
-        getFreeTextPopupContent: getFreeTextPopupContent,
-        addMarkerFromData: addMarkerFromData,
-        addShapeToMap: addShapeToMap,
-        addFreeTextToMap: addFreeTextToMap,
-        startFreeDraw: startFreeDraw,
-        finishCurrentLineDraw: finishCurrentLineDraw,
-        cancelActiveDraw: cancelActiveDraw,
-        handleMapClickForDraw: handleMapClickForDraw,
-        finalizeDrawnShape: finalizeDrawnShape,
-        applyLiveTransformToMarkerDom: applyLiveTransformToMarkerDom,
-        clearSelectedMarker: clearSelectedMarker,
-        getActiveDrawMode: getActiveDrawMode,
-        getDrawPointsCopy: getDrawPointsCopy
-    };
-})();
+            layer = L.
