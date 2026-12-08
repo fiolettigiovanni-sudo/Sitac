@@ -48,20 +48,25 @@
             label: "Aree RME Titolo IV PAI — Lombardia",
             attribution: "PAI Lombardia",
             type: "geojson",
-            url: "aree_rme_titoloiv_pai.geojson",
+            url: "geojson/aree_rme_titoloiv_pai.geojson",
             color: "#dc2626",
             fillColor: "#ef4444",
             defaultOn: false,
             defaultOpacity: 0.70
         },
         {
-            id: "elementi_esposti_lombardia",
-            label: "Categorie Rischio Elementi Esposti — Lombardia",
-            attribution: "Rischio Lombardia",
-            type: "geojson",
-            url: "Categorie_rischio_elementi_esposti_poligonali_semplificato.geojson",
-            color: "#d97706",
-            fillColor: "#f59e0b",
+            id: "slot_futuro_1",
+            label: "— Slot disponibile 1 —",
+            attribution: "",
+            type: "placeholder",
+            defaultOn: false,
+            defaultOpacity: 0.70
+        },
+        {
+            id: "slot_futuro_2",
+            label: "— Slot disponibile 2 —",
+            attribution: "",
+            type: "placeholder",
             defaultOn: false,
             defaultOpacity: 0.70
         },
@@ -72,6 +77,7 @@
             attribution: "Geoportale Lombardia / PGRA",
             type: "arcgis_mapserver",
             url: PGRA_MAPSERVER_URL,
+            arcgisLayers: "17,18,19,20,21,22,23,24,25,26,27",
             defaultOn: false,
             defaultOpacity: 0.70,
             legendItems: [
@@ -87,6 +93,7 @@
             attribution: "Geoportale Lombardia / PGRA",
             type: "arcgis_mapserver",
             url: PGRA_MAPSERVER_URL,
+            arcgisLayers: "6,7,8,9,10,11,12,13,14,15",
             defaultOn: false,
             defaultOpacity: 0.70,
             legendItems: [
@@ -103,6 +110,7 @@
             attribution: "Geoportale Lombardia / PGRA",
             type: "arcgis_mapserver",
             url: PGRA_MAPSERVER_URL,
+            arcgisLayers: "4,6,7,8,9,10,11,12,13,14,15,17,18,19,20,21,22,23,24,25,26,27",
             defaultOn: false,
             defaultOpacity: 0.65,
             legendItems: [
