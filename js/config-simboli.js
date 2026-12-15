@@ -77,7 +77,7 @@
             attribution: "Geoportale Lombardia / PGRA",
             type: "arcgis_mapserver",
             url: PGRA_MAPSERVER_URL,
-            arcgisLayers: "17,18,19,20,21,22,23,24,25,26,27",
+            arcgisLayers: "16",
             defaultOn: false,
             defaultOpacity: 0.70,
             legendItems: [
@@ -93,7 +93,7 @@
             attribution: "Geoportale Lombardia / PGRA",
             type: "arcgis_mapserver",
             url: PGRA_MAPSERVER_URL,
-            arcgisLayers: "6,7,8,9,10,11,12,13,14,15",
+            arcgisLayers: "12,13,14,15",
             defaultOn: false,
             defaultOpacity: 0.70,
             legendItems: [
@@ -110,7 +110,7 @@
             attribution: "Geoportale Lombardia / PGRA",
             type: "arcgis_mapserver",
             url: PGRA_MAPSERVER_URL,
-            arcgisLayers: "4,6,7,8,9,10,11,12,13,14,15,17,18,19,20,21,22,23,24,25,26,27",
+            arcgisLayers: "4,6,7,8,9,10,11,12,13,14,15,16",
             defaultOn: false,
             defaultOpacity: 0.65,
             legendItems: [
