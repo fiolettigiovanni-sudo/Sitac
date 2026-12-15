@@ -469,6 +469,96 @@
         return clean;
     }
 
+    function buildArcgisExportUrl(baseUrl, layersParam, map, opacity) {
+        const clean = String(baseUrl || "").trim().replace(/\/+$/, "").replace(/\/WMSServer$/i, "");
+        const exportBase = /\/export$/i.test(clean) ? clean : (clean + "/export");
+        const size = map && typeof map.getSize === "function" ? map.getSize() : { x: 800, y: 600 };
+        const w = Math.max(64, Math.min(2048, Math.round(size.x || 800)));
+        const h = Math.max(64, Math.min(2048, Math.round(size.y || 600)));
+
+        let bboxStr = "";
+        if (map && typeof map.getBounds === "function" && L && L.CRS && L.CRS.EPSG3857) {
+            const b = map.getBounds();
+            const nw = L.CRS.EPSG3857.project(b.getNorthWest());
+            const se = L.CRS.EPSG3857.project(b.getSouthEast());
+            bboxStr = [nw.x, se.y, se.x, nw.y].map(function(n) { return Number(n).toFixed(2); }).join(",");
+        }
+
+        const params = new URLSearchParams({
+            bbox: bboxStr,
+            bboxSR: "3857",
+            imageSR: "3857",
+            size: w + "," + h,
+            format: "png32",
+            transparent: "true",
+            f: "image"
+        });
+        if (layersParam) {
+            params.set("layers", "show:" + String(layersParam).trim());
+        }
+        if (typeof opacity === "number" && isFinite(opacity)) {
+            params.set("opacity", String(Math.max(0, Math.min(1, opacity))));
+        }
+        return exportBase + "?" + params.toString();
+    }
+
+    function createArcgisExportOverlay(cfg, map, initialOpacity) {
+        const layersParam = cfg.arcgisLayers ? String(cfg.arcgisLayers).trim() : "0";
+        const overlay = L.imageOverlay("", map.getBounds(), {
+            opacity: initialOpacity,
+            interactive: false,
+            attribution: cfg.attribution || "Geoportale Lombardia / PGRA"
+        });
+
+        let refreshTimer = null;
+        let isAttached = false;
+
+        function updateExportImage() {
+            if (!isAttached || !map || typeof map.hasLayer !== "function" || !map.hasLayer(overlay)) {
+                return;
+            }
+            const bounds = map.getBounds();
+            if (!bounds || !bounds.isValid()) return;
+            const url = buildArcgisExportUrl(cfg.url, layersParam, map, overlay.options.opacity);
+            overlay.setBounds(bounds);
+            overlay.setUrl(url);
+        }
+
+        function scheduleRefresh() {
+            if (refreshTimer) clearTimeout(refreshTimer);
+            refreshTimer = setTimeout(updateExportImage, 120);
+        }
+
+        overlay.on("add", function() {
+            isAttached = true;
+            updateExportImage();
+            map.on("moveend", scheduleRefresh);
+            map.on("zoomend", scheduleRefresh);
+        });
+
+        overlay.on("remove", function() {
+            isAttached = false;
+            if (refreshTimer) {
+                clearTimeout(refreshTimer);
+                refreshTimer = null;
+            }
+            if (map) {
+                map.off("moveend", scheduleRefresh);
+                map.off("zoomend", scheduleRefresh);
+            }
+        });
+
+        overlay.setOpacity = function(op) {
+            overlay.options.opacity = op;
+            if (typeof L.ImageOverlay.prototype.setOpacity === "function") {
+                L.ImageOverlay.prototype.setOpacity.call(overlay, op);
+            }
+            scheduleRefresh();
+        };
+
+        return overlay;
+    }
+
     function createLayerItemElement(cfg) {
         const item = document.createElement("div");
         item.className = "layer-item";
@@ -549,18 +639,7 @@
 
                 if (cfg.type === "arcgis_mapserver") {
                     if (!overlayRegistry[cfg.id]) {
-                        const wmsUrl = buildWmsUrl(cfg.url);
-                        const layersParam = cfg.arcgisLayers ? String(cfg.arcgisLayers).trim() : "0";
-                        overlayRegistry[cfg.id] = L.tileLayer.wms(wmsUrl, {
-                            layers: layersParam,
-                            styles: "",
-                            format: "image/png",
-                            transparent: true,
-                            version: "1.1.1",
-                            srs: L.CRS.EPSG3857,
-                            opacity: opVal,
-                            attribution: cfg.attribution || "Geoportale Lombardia"
-                        });
+                        overlayRegistry[cfg.id] = createArcgisExportOverlay(cfg, map, opVal);
                     }
                     applyOverlayOpacity(overlayRegistry[cfg.id], opVal);
                     overlayRegistry[cfg.id].addTo(map);
