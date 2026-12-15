@@ -17,6 +17,8 @@
     const activeLegendLayers = {};
     let legendBoxEl = null;
     let legendCustomPos = null;
+    let pgraIdentifyMapBound = false;
+    let pgraIdentifySeq = 0;
 
     function getApp() {
         return window.SITAC_APP || {};
@@ -525,7 +527,133 @@
         return exportBase + "?" + params.toString();
     }
 
+    function getActiveArcgisConfigs(map) {
+        const app = getApp();
+        const overlayRegistry = typeof app.getOverlayRegistry === "function" ? app.getOverlayRegistry() : {};
+        const configs = getConfig().OVERLAY_CONFIGS || [];
+        return configs.filter(function(cfg) {
+            return cfg &&
+                cfg.type === "arcgis_mapserver" &&
+                overlayRegistry[cfg.id] &&
+                map &&
+                typeof map.hasLayer === "function" &&
+                map.hasLayer(overlayRegistry[cfg.id]);
+        });
+    }
+
+    function formatIdentifyAttributesHtml(attrs) {
+        if (!attrs || typeof attrs !== "object") return "";
+        const skipKeys = {
+            OBJECTID: true,
+            Shape: true,
+            "Shape.STArea()": true,
+            "Shape.STLength()": true
+        };
+        const entries = Object.keys(attrs)
+            .filter(function(k) {
+                if (skipKeys[k] || /^shape[._]/i.test(k)) return false;
+                const v = attrs[k];
+                return v !== null && v !== undefined && String(v).trim() !== "" && String(v).toLowerCase() !== "null";
+            })
+            .slice(0, 10);
+
+        if (entries.length === 0) return "";
+        return entries.map(function(k) {
+            return "<div><b>" + escapeHtml(k) + ":</b> " + escapeHtml(attrs[k]) + "</div>";
+        }).join("");
+    }
+
+    async function queryArcgisIdentifyForClick(latlng, map) {
+        const activeArcgis = getActiveArcgisConfigs(map);
+        if (activeArcgis.length === 0 || !map || typeof L === "undefined") return;
+
+        const currentSeq = ++pgraIdentifySeq;
+        const size = typeof map.getSize === "function" ? map.getSize() : { x: 800, y: 600 };
+        const w = Math.max(64, Math.min(2048, Math.round(size.x || 800)));
+        const h = Math.max(64, Math.min(2048, Math.round(size.y || 600)));
+        const b = map.getBounds();
+        const mapExtentStr = [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()]
+            .map(function(n) { return Number(n).toFixed(6); })
+            .join(",");
+
+        const allResults = [];
+
+        for (let i = 0; i < activeArcgis.length; i++) {
+            const cfg = activeArcgis[i];
+            const cleanBase = String(cfg.url || "").trim().replace(/\/+$/, "").replace(/\/WMSServer$/i, "");
+            if (!cleanBase) continue;
+            const layersList = String(cfg.arcgisLayers || "").trim();
+            const params = new URLSearchParams({
+                f: "json",
+                geometry: Number(latlng.lng).toFixed(6) + "," + Number(latlng.lat).toFixed(6),
+                geometryType: "esriGeometryPoint",
+                sr: "4326",
+                layers: layersList ? ("all:" + layersList) : "visible",
+                tolerance: "8",
+                mapExtent: mapExtentStr,
+                imageDisplay: w + "," + h + ",96",
+                returnGeometry: "false"
+            });
+
+            try {
+                const resp = await fetch(cleanBase + "/identify?" + params.toString());
+                if (!resp.ok || currentSeq !== pgraIdentifySeq) continue;
+                const data = await resp.json();
+                const resArr = (data && Array.isArray(data.results)) ? data.results : [];
+                resArr.forEach(function(item) {
+                    allResults.push({
+                        configLabel: cfg.label || "PGRA",
+                        layerName: item.layerName || ("Layer " + (item.layerId !== undefined ? item.layerId : "")),
+                        value: item.value,
+                        attributes: item.attributes || {}
+                    });
+                });
+            } catch (_err) {
+                // Ignora errori temporanei o di rete su un singolo endpoint
+            }
+        }
+
+        if (currentSeq !== pgraIdentifySeq) return;
+
+        if (allResults.length === 0) {
+            return;
+        }
+
+        const cardsHtml = allResults.slice(0, 6).map(function(r) {
+            const attrsHtml = formatIdentifyAttributesHtml(r.attributes);
+            const valHtml = (r.value !== undefined && r.value !== null && String(r.value).trim() !== "" && !attrsHtml)
+                ? "<div><b>Valore:</b> " + escapeHtml(r.value) + "</div>"
+                : "";
+            return "<div style='padding:4px 0; border-bottom:1px solid #e2e8f0;'>" +
+                "<div style='font-weight:700; color:#0f172a;'>" + escapeHtml(r.layerName) + "</div>" +
+                "<div style='font-size:10px; color:#64748b; margin-bottom:2px;'>" + escapeHtml(r.configLabel) + "</div>" +
+                (attrsHtml || valHtml || "<div style='color:#64748b;'>Elemento identificato senza campi descrittivi.</div>") +
+            "</div>";
+        }).join("");
+
+        const popupHtml = "<div style='min-width:220px; max-width:300px; max-height:240px; overflow-y:auto; font-size:11.5px;'>" +
+            "<div style='font-weight:700; color:#0369a1; margin-bottom:4px;'>Dati strato PGRA (" + allResults.length + ")</div>" +
+            cardsHtml +
+        "</div>";
+
+        L.popup({ maxWidth: 320, autoPan: true })
+            .setLatLng(latlng)
+            .setContent(popupHtml)
+            .openOn(map);
+    }
+
+    function bindPgraIdentifyOnMap(map) {
+        if (!map || pgraIdentifyMapBound) return;
+        pgraIdentifyMapBound = true;
+        map.on("click", function(ev) {
+            if (activeDrawMode) return;
+            if (!ev || !ev.latlng) return;
+            queryArcgisIdentifyForClick(ev.latlng, map);
+        });
+    }
+
     function createArcgisExportOverlay(cfg, map, initialOpacity) {
+        bindPgraIdentifyOnMap(map);
         const layersParam = cfg.arcgisLayers ? String(cfg.arcgisLayers).trim() : "0";
         const overlay = L.imageOverlay("", map.getBounds(), {
             opacity: initialOpacity,
