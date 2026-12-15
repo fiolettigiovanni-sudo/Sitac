@@ -12,10 +12,13 @@
     let activeLineVertexHandles = [];
     let activeLineVertexUid = null;
     const elevationCache = {};
+    let openElevationCooldownUntil = 0;
 
     const activeLegendLayers = {};
-    let legendControl = null;
-    let legendCustomPos = null; // { left, top } quando trascinata
+    let legendBoxEl = null;
+    let legendCustomPos = null;
+    let pgraIdentifyMapBound = false;
+    let pgraIdentifySeq = 0;
 
     function getApp() {
         return window.SITAC_APP || {};
@@ -302,58 +305,76 @@
         return { macro: "PAI", subgroup: cfg.subgroup || null };
     }
 
+    function getHostContainerForLegend() {
+        const map = getMap();
+        if (map && typeof map.getContainer === "function") {
+            return map.getContainer();
+        }
+        return document.getElementById("map") || document.body;
+    }
+
     function makeLegendDraggable(box) {
         if (!box || box._sitacDragBound) return;
         box._sitacDragBound = true;
 
         let dragState = null;
 
+        function readPoint(ev) {
+            if (ev.touches && ev.touches[0]) return ev.touches[0];
+            if (ev.changedTouches && ev.changedTouches[0]) return ev.changedTouches[0];
+            return ev;
+        }
+
         function onStart(ev) {
             if (ev.target && ev.target.closest && ev.target.closest("button, input, select, a")) {
                 return;
             }
-            const pt = (ev.touches && ev.touches[0]) ? ev.touches[0] : ev;
-            const rect = box.getBoundingClientRect();
-            const map = getMap();
-            const mapRect = (map && map.getContainer) ? map.getContainer().getBoundingClientRect() : { left: 0, top: 0 };
+            if (typeof ev.button === "number" && ev.button !== 0) return;
 
-            const currentLeft = rect.left - mapRect.left;
-            const currentTop = rect.top - mapRect.top;
+            const host = getHostContainerForLegend();
+            if (!host) return;
+            const hostRect = host.getBoundingClientRect();
+            const boxRect = box.getBoundingClientRect();
+            const pt = readPoint(ev);
 
-            box.style.position = "absolute";
-            box.style.left = currentLeft + "px";
-            box.style.top = currentTop + "px";
+            const startLeft = boxRect.left - hostRect.left;
+            const startTop = boxRect.top - hostRect.top;
+
+            box.style.left = Math.round(startLeft) + "px";
+            box.style.top = Math.round(startTop) + "px";
             box.style.right = "auto";
             box.style.bottom = "auto";
             box.style.margin = "0";
-            box.style.zIndex = "1000";
 
+            const map = getMap();
             if (map && map.dragging) map.dragging.disable();
+
             if (ev.cancelable) ev.preventDefault();
             ev.stopPropagation();
 
             dragState = {
                 startX: pt.clientX,
                 startY: pt.clientY,
-                origLeft: currentLeft,
-                origTop: currentTop,
-                mapRect: mapRect
+                origLeft: startLeft,
+                origTop: startTop,
+                hostRect: hostRect
             };
         }
 
         function onMove(ev) {
             if (!dragState) return;
-            const pt = (ev.touches && ev.touches[0]) ? ev.touches[0] : ev;
+            const pt = readPoint(ev);
+            if (!pt) return;
             if (ev.cancelable) ev.preventDefault();
 
             const dx = pt.clientX - dragState.startX;
             const dy = pt.clientY - dragState.startY;
 
-            const maxLeft = Math.max(0, dragState.mapRect.width - box.offsetWidth);
-            const maxTop = Math.max(0, dragState.mapRect.height - box.offsetHeight);
+            const maxLeft = Math.max(4, dragState.hostRect.width - box.offsetWidth - 4);
+            const maxTop = Math.max(4, dragState.hostRect.height - box.offsetHeight - 4);
 
-            const nextLeft = Math.max(0, Math.min(maxLeft, dragState.origLeft + dx));
-            const nextTop = Math.max(0, Math.min(maxTop, dragState.origTop + dy));
+            const nextLeft = Math.max(4, Math.min(maxLeft, dragState.origLeft + dx));
+            const nextTop = Math.max(4, Math.min(maxTop, dragState.origTop + dy));
 
             box.style.left = Math.round(nextLeft) + "px";
             box.style.top = Math.round(nextTop) + "px";
@@ -375,37 +396,41 @@
         document.addEventListener("touchend", onEnd);
     }
 
-    function ensureLegendControl() {
-        const map = getMap();
-        if (!map || typeof L === "undefined") return null;
-        if (!legendControl) {
-            legendControl = L.control({ position: "bottomleft" });
-            legendControl.onAdd = function() {
-                const div = L.DomUtil.create("div", "sitac-pgra-legend");
-                div.style.cssText = "background:rgba(255,255,255,0.95); border:1px solid #94a3b8; border-radius:6px; padding:7px 9px; font-size:11px; color:#0f172a; max-width:250px; box-shadow:0 2px 6px rgba(15,23,42,0.18); display:none; cursor:move; user-select:none; touch-action:none;";
-                L.DomEvent.disableClickPropagation(div);
-                L.DomEvent.disableScrollPropagation(div);
-                makeLegendDraggable(div);
-                return div;
-            };
-            legendControl.addTo(map);
+    function ensureLegendBox() {
+        const host = getHostContainerForLegend();
+        if (!host) return null;
+
+        if (!legendBoxEl) {
+            legendBoxEl = document.createElement("div");
+            legendBoxEl.id = "sitac-pgra-legend-box";
+            legendBoxEl.className = "sitac-pgra-legend";
+            legendBoxEl.style.cssText = "position:absolute; left:12px; bottom:56px; z-index:2000; background:rgba(255,255,255,0.96); border:1px solid #64748b; border-radius:6px; padding:7px 9px; font-size:11px; color:#0f172a; max-width:255px; box-shadow:0 3px 10px rgba(15,23,42,0.24); display:none; cursor:grab; user-select:none; touch-action:none; pointer-events:auto;";
+            if (typeof L !== "undefined" && L.DomEvent) {
+                L.DomEvent.disableClickPropagation(legendBoxEl);
+                L.DomEvent.disableScrollPropagation(legendBoxEl);
+            }
+            makeLegendDraggable(legendBoxEl);
         }
-        if (legendControl && legendControl._container && legendCustomPos) {
-            legendControl._container.style.position = "absolute";
-            legendControl._container.style.left = legendCustomPos.left + "px";
-            legendControl._container.style.top = legendCustomPos.top + "px";
-            legendControl._container.style.right = "auto";
-            legendControl._container.style.bottom = "auto";
-            legendControl._container.style.margin = "0";
-            legendControl._container.style.zIndex = "1000";
+
+        if (legendBoxEl.parentElement !== host) {
+            host.appendChild(legendBoxEl);
         }
-        return legendControl;
+
+        if (legendCustomPos) {
+            legendBoxEl.style.left = legendCustomPos.left + "px";
+            legendBoxEl.style.top = legendCustomPos.top + "px";
+            legendBoxEl.style.right = "auto";
+            legendBoxEl.style.bottom = "auto";
+            legendBoxEl.style.margin = "0";
+        }
+
+        return legendBoxEl;
     }
 
     function refreshLegendWidget() {
-        const ctrl = ensureLegendControl();
-        if (!ctrl || !ctrl._container) return;
-        const box = ctrl._container;
+        const box = ensureLegendBox();
+        if (!box) return;
+
         const activeIds = Object.keys(activeLegendLayers).filter(function(k) {
             return Boolean(activeLegendLayers[k]);
         });
@@ -439,8 +464,8 @@
         }
 
         box.innerHTML =
-            '<div style="display:flex; align-items:center; justify-content:space-between; border-bottom:1px solid #e2e8f0; padding-bottom:3px; margin-bottom:5px;">' +
-                '<b style="font-size:11px; color:#0f172a;">Legenda PGRA</b>' +
+            '<div style="display:flex; align-items:center; justify-content:space-between; border-bottom:1px solid #e2e8f0; padding-bottom:3px; margin-bottom:5px; cursor:grab;">' +
+                '<b style="font-size:11px; color:#0f172a;">Legenda PGRA (trascina)</b>' +
                 '<button type="button" id="btn-toggle-pgra-legend-body" style="border:none; background:transparent; color:#0369a1; font-size:10px; font-weight:700; cursor:pointer; padding:0 2px;">Riduci</button>' +
             '</div>' +
             '<div id="pgra-legend-items-body">' + rowsHtml + '</div>';
@@ -449,12 +474,269 @@
         const toggleBtn = box.querySelector("#btn-toggle-pgra-legend-body");
         const bodyEl = box.querySelector("#pgra-legend-items-body");
         if (toggleBtn && bodyEl) {
-            toggleBtn.addEventListener("click", function() {
+            toggleBtn.addEventListener("click", function(ev) {
+                ev.stopPropagation();
                 const hidden = bodyEl.style.display === "none";
                 bodyEl.style.display = hidden ? "block" : "none";
                 toggleBtn.textContent = hidden ? "Riduci" : "Espandi";
             });
         }
+    }
+
+    function buildWmsUrl(baseUrl) {
+        const clean = String(baseUrl || "").trim().replace(/\/+$/, "");
+        if (/\/WMSServer$/i.test(clean) || /\bservice=WMS\b/i.test(clean)) {
+            return clean;
+        }
+        if (/\/MapServer$/i.test(clean)) {
+            return clean + "/WMSServer";
+        }
+        return clean;
+    }
+
+    function buildArcgisExportUrl(baseUrl, layersParam, map, opacity) {
+        const clean = String(baseUrl || "").trim().replace(/\/+$/, "").replace(/\/WMSServer$/i, "");
+        const exportBase = /\/export$/i.test(clean) ? clean : (clean + "/export");
+        const size = map && typeof map.getSize === "function" ? map.getSize() : { x: 800, y: 600 };
+        const w = Math.max(64, Math.min(2048, Math.round(size.x || 800)));
+        const h = Math.max(64, Math.min(2048, Math.round(size.y || 600)));
+
+        let bboxStr = "";
+        if (map && typeof map.getBounds === "function" && L && L.CRS && L.CRS.EPSG3857) {
+            const b = map.getBounds();
+            const nw = L.CRS.EPSG3857.project(b.getNorthWest());
+            const se = L.CRS.EPSG3857.project(b.getSouthEast());
+            bboxStr = [nw.x, se.y, se.x, nw.y].map(function(n) { return Number(n).toFixed(2); }).join(",");
+        }
+
+        const params = new URLSearchParams({
+            bbox: bboxStr,
+            bboxSR: "3857",
+            imageSR: "3857",
+            size: w + "," + h,
+            format: "png32",
+            transparent: "true",
+            f: "image"
+        });
+        if (layersParam) {
+            params.set("layers", "show:" + String(layersParam).trim());
+        }
+        if (typeof opacity === "number" && isFinite(opacity)) {
+            params.set("opacity", String(Math.max(0, Math.min(1, opacity))));
+        }
+        return exportBase + "?" + params.toString();
+    }
+
+    function getActiveArcgisConfigs(map) {
+        const app = getApp();
+        const overlayRegistry = typeof app.getOverlayRegistry === "function" ? app.getOverlayRegistry() : {};
+        const configs = getConfig().OVERLAY_CONFIGS || [];
+        return configs.filter(function(cfg) {
+            return cfg &&
+                cfg.type === "arcgis_mapserver" &&
+                overlayRegistry[cfg.id] &&
+                map &&
+                typeof map.hasLayer === "function" &&
+                map.hasLayer(overlayRegistry[cfg.id]);
+        });
+    }
+
+    function formatIdentifyAttributesHtml(attrs) {
+        if (!attrs || typeof attrs !== "object") return "";
+        const skipKeys = {
+            OBJECTID: true,
+            Shape: true,
+            "Shape.STArea()": true,
+            "Shape.STLength()": true
+        };
+        const entries = Object.keys(attrs)
+            .filter(function(k) {
+                if (skipKeys[k] || /^shape[._]/i.test(k)) return false;
+                const v = attrs[k];
+                return v !== null && v !== undefined && String(v).trim() !== "" && String(v).toLowerCase() !== "null";
+            })
+            .slice(0, 10);
+
+        if (entries.length === 0) return "";
+        return entries.map(function(k) {
+            return "<div><b>" + escapeHtml(k) + ":</b> " + escapeHtml(attrs[k]) + "</div>";
+        }).join("");
+    }
+
+    async function queryArcgisIdentifyForClick(latlng, map) {
+        const activeArcgis = getActiveArcgisConfigs(map);
+        if (activeArcgis.length === 0 || !map || typeof L === "undefined") return;
+
+        const currentSeq = ++pgraIdentifySeq;
+        const size = typeof map.getSize === "function" ? map.getSize() : { x: 800, y: 600 };
+        const w = Math.max(64, Math.min(2048, Math.round(size.x || 800)));
+        const h = Math.max(64, Math.min(2048, Math.round(size.y || 600)));
+        const b = map.getBounds();
+        const mapExtentStr = [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()]
+            .map(function(n) { return Number(n).toFixed(6); })
+            .join(",");
+
+        const allResults = [];
+
+        for (let i = 0; i < activeArcgis.length; i++) {
+            const cfg = activeArcgis[i];
+            const cleanBase = String(cfg.url || "").trim().replace(/\/+$/, "").replace(/\/WMSServer$/i, "");
+            if (!cleanBase) continue;
+            const layersList = String(cfg.arcgisLayers || "").trim();
+            const params = new URLSearchParams({
+                f: "json",
+                geometry: Number(latlng.lng).toFixed(6) + "," + Number(latlng.lat).toFixed(6),
+                geometryType: "esriGeometryPoint",
+                sr: "4326",
+                layers: layersList ? ("all:" + layersList) : "visible",
+                tolerance: "8",
+                mapExtent: mapExtentStr,
+                imageDisplay: w + "," + h + ",96",
+                returnGeometry: "false"
+            });
+
+            try {
+                const resp = await fetch(cleanBase + "/identify?" + params.toString());
+                if (!resp.ok || currentSeq !== pgraIdentifySeq) continue;
+                const data = await resp.json();
+                const resArr = (data && Array.isArray(data.results)) ? data.results : [];
+                resArr.forEach(function(item) {
+                    allResults.push({
+                        configLabel: cfg.label || "PGRA",
+                        layerName: item.layerName || ("Layer " + (item.layerId !== undefined ? item.layerId : "")),
+                        value: item.value,
+                        attributes: item.attributes || {}
+                    });
+                });
+            } catch (_err) {
+                // Ignora errori temporanei o di rete su un singolo endpoint
+            }
+        }
+
+        if (currentSeq !== pgraIdentifySeq) return;
+
+        if (allResults.length === 0) {
+            return;
+        }
+
+        const cardsHtml = allResults.slice(0, 6).map(function(r) {
+            const attrsHtml = formatIdentifyAttributesHtml(r.attributes);
+            const valHtml = (r.value !== undefined && r.value !== null && String(r.value).trim() !== "" && !attrsHtml)
+                ? "<div><b>Valore:</b> " + escapeHtml(r.value) + "</div>"
+                : "";
+            return "<div style='padding:4px 0; border-bottom:1px solid #e2e8f0;'>" +
+                "<div style='font-weight:700; color:#0f172a;'>" + escapeHtml(r.layerName) + "</div>" +
+                "<div style='font-size:10px; color:#64748b; margin-bottom:2px;'>" + escapeHtml(r.configLabel) + "</div>" +
+                (attrsHtml || valHtml || "<div style='color:#64748b;'>Elemento identificato senza campi descrittivi.</div>") +
+            "</div>";
+        }).join("");
+
+        const popupHtml = "<div style='min-width:220px; max-width:300px; max-height:240px; overflow-y:auto; font-size:11.5px;'>" +
+            "<div style='font-weight:700; color:#0369a1; margin-bottom:4px;'>Dati strato PGRA (" + allResults.length + ")</div>" +
+            cardsHtml +
+        "</div>";
+
+        L.popup({ maxWidth: 320, autoPan: true })
+            .setLatLng(latlng)
+            .setContent(popupHtml)
+            .openOn(map);
+    }
+
+    function bindPgraIdentifyOnMap(map) {
+        if (!map || pgraIdentifyMapBound) return;
+        pgraIdentifyMapBound = true;
+        map.on("click", function(ev) {
+            if (activeDrawMode) return;
+            if (!ev || !ev.latlng) return;
+            queryArcgisIdentifyForClick(ev.latlng, map);
+        });
+    }
+
+    function createArcgisExportOverlay(cfg, map, initialOpacity) {
+        bindPgraIdentifyOnMap(map);
+        const layersParam = cfg.arcgisLayers ? String(cfg.arcgisLayers).trim() : "0";
+        const overlay = L.imageOverlay("", map.getBounds(), {
+            opacity: initialOpacity,
+            interactive: false,
+            crossOrigin: "anonymous",
+            attribution: cfg.attribution || "Geoportale Lombardia / PGRA"
+        });
+
+        let refreshTimer = null;
+        let isAttached = false;
+        let requestSeq = 0;
+
+        async function updateExportImage() {
+            if (!isAttached || !map || typeof map.hasLayer !== "function" || !map.hasLayer(overlay)) {
+                return;
+            }
+            const bounds = map.getBounds();
+            if (!bounds || !bounds.isValid()) return;
+            const currentSeq = ++requestSeq;
+            const url = buildArcgisExportUrl(cfg.url, layersParam, map, overlay.options.opacity);
+
+            try {
+                const resp = await fetch(url);
+                if (!resp.ok || currentSeq !== requestSeq || !isAttached) return;
+                const contentType = (resp.headers.get("content-type") || "").toLowerCase();
+                if (contentType.indexOf("image/") === -1) {
+                    return;
+                }
+                const blob = await resp.blob();
+                if (!blob || blob.size === 0 || currentSeq !== requestSeq || !isAttached) return;
+                const objectUrl = URL.createObjectURL(blob);
+                const prevUrl = overlay._sitacBlobUrl;
+                overlay._sitacBlobUrl = objectUrl;
+                overlay.setBounds(bounds);
+                overlay.setUrl(objectUrl);
+                if (prevUrl) {
+                    setTimeout(function() { URL.revokeObjectURL(prevUrl); }, 500);
+                }
+            } catch (_err) {
+                if (currentSeq === requestSeq && isAttached) {
+                    overlay.setBounds(bounds);
+                    overlay.setUrl(url);
+                }
+            }
+        }
+
+        function scheduleRefresh() {
+            if (refreshTimer) clearTimeout(refreshTimer);
+            refreshTimer = setTimeout(updateExportImage, 120);
+        }
+
+        overlay.on("add", function() {
+            isAttached = true;
+            updateExportImage();
+            map.on("moveend", scheduleRefresh);
+            map.on("zoomend", scheduleRefresh);
+        });
+
+        overlay.on("remove", function() {
+            isAttached = false;
+            if (refreshTimer) {
+                clearTimeout(refreshTimer);
+                refreshTimer = null;
+            }
+            if (overlay._sitacBlobUrl) {
+                URL.revokeObjectURL(overlay._sitacBlobUrl);
+                overlay._sitacBlobUrl = null;
+            }
+            if (map) {
+                map.off("moveend", scheduleRefresh);
+                map.off("zoomend", scheduleRefresh);
+            }
+        });
+
+        overlay.setOpacity = function(op) {
+            overlay.options.opacity = op;
+            if (typeof L.ImageOverlay.prototype.setOpacity === "function") {
+                L.ImageOverlay.prototype.setOpacity.call(overlay, op);
+            }
+            scheduleRefresh();
+        };
+
+        return overlay;
     }
 
     function createLayerItemElement(cfg) {
@@ -526,102 +808,38 @@
                                 });
                                 overlayRegistry[cfg.id] = geoLayer;
                                 geoLayer.addTo(map);
-                                if (typeof app.registraLog === "function") {
-                                    app.registraLog("Caricato GeoJSON: " + cfg.label);
-                                }
                             })
-                            .catch(function(err) {
-                                if (typeof app.registraLog === "function") {
-                                    app.registraLog("Errore GeoJSON " + cfg.label + " (" + cfg.url + "): " + err.message);
-                                }
-                            });
+                            .catch(function() {});
                     } else {
                         applyOverlayOpacity(overlayRegistry[cfg.id], opVal);
                         overlayRegistry[cfg.id].addTo(map);
-                        if (typeof app.registraLog === "function") {
-                            app.registraLog("Attivato layer: " + cfg.label);
-                        }
                     }
                     return;
                 }
 
                 if (cfg.type === "arcgis_mapserver") {
                     if (!overlayRegistry[cfg.id]) {
-                        const baseUrl = String(cfg.url || "").replace(/\/+$/, "");
-                        const ArcgisExportLayer = L.GridLayer.extend({
-                            createTile: function(coords, done) {
-                                const tile = document.createElement("img");
-                                tile.alt = "";
-                                const tileSize = this.getTileSize();
-                                const nwPoint = coords.multiplyBy(tileSize.x);
-                                const sePoint = nwPoint.add([tileSize.x, tileSize.y]);
-                                const nw = map.unproject(nwPoint, coords.z);
-                                const se = map.unproject(sePoint, coords.z);
-                                const p1 = L.CRS.EPSG3857.project(nw);
-                                const p2 = L.CRS.EPSG3857.project(se);
-                                const minX = Math.min(p1.x, p2.x);
-                                const maxX = Math.max(p1.x, p2.x);
-                                const minY = Math.min(p1.y, p2.y);
-                                const maxY = Math.max(p1.y, p2.y);
-                                const bbox = [minX, minY, maxX, maxY].join(",");
-                                const params = new URLSearchParams({
-                                    f: "image",
-                                    format: "png32",
-                                    transparent: "true",
-                                    bbox: bbox,
-                                    bboxSR: "3857",
-                                    imageSR: "3857",
-                                    size: tileSize.x + "," + tileSize.y
-                                });
-                                if (cfg.arcgisLayers) {
-                                    params.set("layers", "show:" + String(cfg.arcgisLayers).trim());
-                                }
-                                tile.onload = function() { done(null, tile); };
-                                tile.onerror = function() {
-                                    if (typeof app.registraLog === "function") {
-                                        app.registraLog("Avviso: layer " + cfg.label + " non disponibile o bloccato dal server.");
-                                    }
-                                    done(null, tile);
-                                };
-                                tile.src = baseUrl + "/export?" + params.toString();
-                                return tile;
-                            }
-                        });
-                        overlayRegistry[cfg.id] = new ArcgisExportLayer({
-                            opacity: opVal,
-                            attribution: cfg.attribution || "Geoportale Lombardia"
-                        });
+                        overlayRegistry[cfg.id] = createArcgisExportOverlay(cfg, map, opVal);
                     }
                     applyOverlayOpacity(overlayRegistry[cfg.id], opVal);
                     overlayRegistry[cfg.id].addTo(map);
-                    if (typeof app.registraLog === "function") {
-                        app.registraLog("Attivato layer: " + cfg.label);
-                    }
                     return;
                 }
 
                 if (!overlayRegistry[cfg.id]) {
-                    overlayRegistry[cfg.id] = L.tileLayer.wms(cfg.url, {
+                    overlayRegistry[cfg.id] = L.tileLayer.wms(buildWmsUrl(cfg.url), {
                         layers: cfg.wmsLayers || "0",
                         styles: "",
                         format: "image/png",
                         transparent: true,
-                        version: "1.3.0",
-                        crs: L.CRS.EPSG3857,
+                        version: "1.1.1",
+                        srs: L.CRS.EPSG3857,
                         opacity: opVal,
                         attribution: cfg.attribution || "Geoportale Lombardia"
-                    });
-                    overlayRegistry[cfg.id].on("tileerror", function() {
-                        if (typeof app.registraLog === "function") {
-                            app.registraLog("Avviso: layer " + cfg.label + " non disponibile o bloccato dal server.");
-                        }
                     });
                 }
                 applyOverlayOpacity(overlayRegistry[cfg.id], opVal);
                 overlayRegistry[cfg.id].addTo(map);
-                if (typeof app.registraLog === "function") {
-                    app.registraLog("Attivato layer: " + cfg.label);
-                }
             } else {
                 if (activeLegendLayers[cfg.id]) {
                     delete activeLegendLayers[cfg.id];
@@ -629,9 +847,6 @@
                 }
                 if (overlayRegistry[cfg.id]) {
                     map.removeLayer(overlayRegistry[cfg.id]);
-                    if (typeof app.registraLog === "function") {
-                        app.registraLog("Disattivato layer: " + cfg.label);
-                    }
                 }
             }
         });
@@ -1272,8 +1487,8 @@
     }
 
     function fetchElevationsFromOpenMeteo(points, keys) {
-        const lats = points.map(function(pt) { return Number(pt[0]).toFixed(5); }).join(",");
-        const lngs = points.map(function(pt) { return Number(pt[1]).toFixed(5); }).join(",");
+        const lats = points.map(function(pt) { return Number(pt[0]).toFixed(4); }).join(",");
+        const lngs = points.map(function(pt) { return Number(pt[1]).toFixed(4); }).join(",");
         const url = "https://api.open-meteo.com/v1/elevation?latitude=" + encodeURIComponent(lats) + "&longitude=" + encodeURIComponent(lngs);
         return fetch(url)
             .then(function(res) {
@@ -1293,10 +1508,19 @@
     }
 
     function fetchElevationsFromOpenElevation(keys) {
+        if (Date.now() < openElevationCooldownUntil) {
+            return Promise.resolve(keys.map(function(k) {
+                return Object.prototype.hasOwnProperty.call(elevationCache, k) ? elevationCache[k] : null;
+            }));
+        }
         const locationsParam = keys.join("|");
         const url = "https://api.open-elevation.com/api/v1/lookup?locations=" + encodeURIComponent(locationsParam);
         return fetch(url)
             .then(function(res) {
+                if (res.status === 429) {
+                    openElevationCooldownUntil = Date.now() + 60000;
+                    throw new Error("HTTP 429");
+                }
                 if (!res.ok) throw new Error("HTTP " + res.status);
                 return res.json();
             })
@@ -1316,7 +1540,7 @@
 
     function fetchElevationsForPoints(points) {
         const keys = points.map(function(pt) {
-            return Number(pt[0]).toFixed(5) + "," + Number(pt[1]).toFixed(5);
+            return Number(pt[0]).toFixed(4) + "," + Number(pt[1]).toFixed(4);
         });
         const allCached = keys.every(function(k) {
             return Object.prototype.hasOwnProperty.call(elevationCache, k) && typeof elevationCache[k] === "number";
