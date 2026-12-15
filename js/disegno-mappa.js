@@ -15,7 +15,7 @@
     let openElevationCooldownUntil = 0;
 
     const activeLegendLayers = {};
-    let legendControl = null;
+    let legendBoxEl = null;
     let legendCustomPos = null;
 
     function getApp() {
@@ -303,58 +303,76 @@
         return { macro: "PAI", subgroup: cfg.subgroup || null };
     }
 
+    function getHostContainerForLegend() {
+        const map = getMap();
+        if (map && typeof map.getContainer === "function") {
+            return map.getContainer();
+        }
+        return document.getElementById("map") || document.body;
+    }
+
     function makeLegendDraggable(box) {
         if (!box || box._sitacDragBound) return;
         box._sitacDragBound = true;
 
         let dragState = null;
 
+        function readPoint(ev) {
+            if (ev.touches && ev.touches[0]) return ev.touches[0];
+            if (ev.changedTouches && ev.changedTouches[0]) return ev.changedTouches[0];
+            return ev;
+        }
+
         function onStart(ev) {
             if (ev.target && ev.target.closest && ev.target.closest("button, input, select, a")) {
                 return;
             }
-            const pt = (ev.touches && ev.touches[0]) ? ev.touches[0] : ev;
-            const rect = box.getBoundingClientRect();
-            const map = getMap();
-            const mapRect = (map && map.getContainer) ? map.getContainer().getBoundingClientRect() : { left: 0, top: 0 };
+            if (typeof ev.button === "number" && ev.button !== 0) return;
 
-            const currentLeft = rect.left - mapRect.left;
-            const currentTop = rect.top - mapRect.top;
+            const host = getHostContainerForLegend();
+            if (!host) return;
+            const hostRect = host.getBoundingClientRect();
+            const boxRect = box.getBoundingClientRect();
+            const pt = readPoint(ev);
 
-            box.style.position = "absolute";
-            box.style.left = currentLeft + "px";
-            box.style.top = currentTop + "px";
+            const startLeft = boxRect.left - hostRect.left;
+            const startTop = boxRect.top - hostRect.top;
+
+            box.style.left = Math.round(startLeft) + "px";
+            box.style.top = Math.round(startTop) + "px";
             box.style.right = "auto";
             box.style.bottom = "auto";
             box.style.margin = "0";
-            box.style.zIndex = "1000";
 
+            const map = getMap();
             if (map && map.dragging) map.dragging.disable();
+
             if (ev.cancelable) ev.preventDefault();
             ev.stopPropagation();
 
             dragState = {
                 startX: pt.clientX,
                 startY: pt.clientY,
-                origLeft: currentLeft,
-                origTop: currentTop,
-                mapRect: mapRect
+                origLeft: startLeft,
+                origTop: startTop,
+                hostRect: hostRect
             };
         }
 
         function onMove(ev) {
             if (!dragState) return;
-            const pt = (ev.touches && ev.touches[0]) ? ev.touches[0] : ev;
+            const pt = readPoint(ev);
+            if (!pt) return;
             if (ev.cancelable) ev.preventDefault();
 
             const dx = pt.clientX - dragState.startX;
             const dy = pt.clientY - dragState.startY;
 
-            const maxLeft = Math.max(0, dragState.mapRect.width - box.offsetWidth);
-            const maxTop = Math.max(0, dragState.mapRect.height - box.offsetHeight);
+            const maxLeft = Math.max(4, dragState.hostRect.width - box.offsetWidth - 4);
+            const maxTop = Math.max(4, dragState.hostRect.height - box.offsetHeight - 4);
 
-            const nextLeft = Math.max(0, Math.min(maxLeft, dragState.origLeft + dx));
-            const nextTop = Math.max(0, Math.min(maxTop, dragState.origTop + dy));
+            const nextLeft = Math.max(4, Math.min(maxLeft, dragState.origLeft + dx));
+            const nextTop = Math.max(4, Math.min(maxTop, dragState.origTop + dy));
 
             box.style.left = Math.round(nextLeft) + "px";
             box.style.top = Math.round(nextTop) + "px";
@@ -376,37 +394,41 @@
         document.addEventListener("touchend", onEnd);
     }
 
-    function ensureLegendControl() {
-        const map = getMap();
-        if (!map || typeof L === "undefined") return null;
-        if (!legendControl) {
-            legendControl = L.control({ position: "bottomleft" });
-            legendControl.onAdd = function() {
-                const div = L.DomUtil.create("div", "sitac-pgra-legend");
-                div.style.cssText = "background:rgba(255,255,255,0.95); border:1px solid #94a3b8; border-radius:6px; padding:7px 9px; font-size:11px; color:#0f172a; max-width:250px; box-shadow:0 2px 6px rgba(15,23,42,0.18); display:none; cursor:move; user-select:none; touch-action:none;";
-                L.DomEvent.disableClickPropagation(div);
-                L.DomEvent.disableScrollPropagation(div);
-                makeLegendDraggable(div);
-                return div;
-            };
-            legendControl.addTo(map);
+    function ensureLegendBox() {
+        const host = getHostContainerForLegend();
+        if (!host) return null;
+
+        if (!legendBoxEl) {
+            legendBoxEl = document.createElement("div");
+            legendBoxEl.id = "sitac-pgra-legend-box";
+            legendBoxEl.className = "sitac-pgra-legend";
+            legendBoxEl.style.cssText = "position:absolute; left:12px; bottom:56px; z-index:2000; background:rgba(255,255,255,0.96); border:1px solid #64748b; border-radius:6px; padding:7px 9px; font-size:11px; color:#0f172a; max-width:255px; box-shadow:0 3px 10px rgba(15,23,42,0.24); display:none; cursor:grab; user-select:none; touch-action:none; pointer-events:auto;";
+            if (typeof L !== "undefined" && L.DomEvent) {
+                L.DomEvent.disableClickPropagation(legendBoxEl);
+                L.DomEvent.disableScrollPropagation(legendBoxEl);
+            }
+            makeLegendDraggable(legendBoxEl);
         }
-        if (legendControl && legendControl._container && legendCustomPos) {
-            legendControl._container.style.position = "absolute";
-            legendControl._container.style.left = legendCustomPos.left + "px";
-            legendControl._container.style.top = legendCustomPos.top + "px";
-            legendControl._container.style.right = "auto";
-            legendControl._container.style.bottom = "auto";
-            legendControl._container.style.margin = "0";
-            legendControl._container.style.zIndex = "1000";
+
+        if (legendBoxEl.parentElement !== host) {
+            host.appendChild(legendBoxEl);
         }
-        return legendControl;
+
+        if (legendCustomPos) {
+            legendBoxEl.style.left = legendCustomPos.left + "px";
+            legendBoxEl.style.top = legendCustomPos.top + "px";
+            legendBoxEl.style.right = "auto";
+            legendBoxEl.style.bottom = "auto";
+            legendBoxEl.style.margin = "0";
+        }
+
+        return legendBoxEl;
     }
 
     function refreshLegendWidget() {
-        const ctrl = ensureLegendControl();
-        if (!ctrl || !ctrl._container) return;
-        const box = ctrl._container;
+        const box = ensureLegendBox();
+        if (!box) return;
+
         const activeIds = Object.keys(activeLegendLayers).filter(function(k) {
             return Boolean(activeLegendLayers[k]);
         });
@@ -440,8 +462,8 @@
         }
 
         box.innerHTML =
-            '<div style="display:flex; align-items:center; justify-content:space-between; border-bottom:1px solid #e2e8f0; padding-bottom:3px; margin-bottom:5px;">' +
-                '<b style="font-size:11px; color:#0f172a;">Legenda PGRA</b>' +
+            '<div style="display:flex; align-items:center; justify-content:space-between; border-bottom:1px solid #e2e8f0; padding-bottom:3px; margin-bottom:5px; cursor:grab;">' +
+                '<b style="font-size:11px; color:#0f172a;">Legenda PGRA (trascina)</b>' +
                 '<button type="button" id="btn-toggle-pgra-legend-body" style="border:none; background:transparent; color:#0369a1; font-size:10px; font-weight:700; cursor:pointer; padding:0 2px;">Riduci</button>' +
             '</div>' +
             '<div id="pgra-legend-items-body">' + rowsHtml + '</div>';
@@ -450,7 +472,8 @@
         const toggleBtn = box.querySelector("#btn-toggle-pgra-legend-body");
         const bodyEl = box.querySelector("#pgra-legend-items-body");
         if (toggleBtn && bodyEl) {
-            toggleBtn.addEventListener("click", function() {
+            toggleBtn.addEventListener("click", function(ev) {
+                ev.stopPropagation();
                 const hidden = bodyEl.style.display === "none";
                 bodyEl.style.display = hidden ? "block" : "none";
                 toggleBtn.textContent = hidden ? "Riduci" : "Espandi";
@@ -507,21 +530,46 @@
         const overlay = L.imageOverlay("", map.getBounds(), {
             opacity: initialOpacity,
             interactive: false,
+            crossOrigin: "anonymous",
             attribution: cfg.attribution || "Geoportale Lombardia / PGRA"
         });
 
         let refreshTimer = null;
         let isAttached = false;
+        let requestSeq = 0;
 
-        function updateExportImage() {
+        async function updateExportImage() {
             if (!isAttached || !map || typeof map.hasLayer !== "function" || !map.hasLayer(overlay)) {
                 return;
             }
             const bounds = map.getBounds();
             if (!bounds || !bounds.isValid()) return;
+            const currentSeq = ++requestSeq;
             const url = buildArcgisExportUrl(cfg.url, layersParam, map, overlay.options.opacity);
-            overlay.setBounds(bounds);
-            overlay.setUrl(url);
+
+            try {
+                const resp = await fetch(url);
+                if (!resp.ok || currentSeq !== requestSeq || !isAttached) return;
+                const contentType = (resp.headers.get("content-type") || "").toLowerCase();
+                if (contentType.indexOf("image/") === -1) {
+                    return;
+                }
+                const blob = await resp.blob();
+                if (!blob || blob.size === 0 || currentSeq !== requestSeq || !isAttached) return;
+                const objectUrl = URL.createObjectURL(blob);
+                const prevUrl = overlay._sitacBlobUrl;
+                overlay._sitacBlobUrl = objectUrl;
+                overlay.setBounds(bounds);
+                overlay.setUrl(objectUrl);
+                if (prevUrl) {
+                    setTimeout(function() { URL.revokeObjectURL(prevUrl); }, 500);
+                }
+            } catch (_err) {
+                if (currentSeq === requestSeq && isAttached) {
+                    overlay.setBounds(bounds);
+                    overlay.setUrl(url);
+                }
+            }
         }
 
         function scheduleRefresh() {
@@ -541,6 +589,10 @@
             if (refreshTimer) {
                 clearTimeout(refreshTimer);
                 refreshTimer = null;
+            }
+            if (overlay._sitacBlobUrl) {
+                URL.revokeObjectURL(overlay._sitacBlobUrl);
+                overlay._sitacBlobUrl = null;
             }
             if (map) {
                 map.off("moveend", scheduleRefresh);
