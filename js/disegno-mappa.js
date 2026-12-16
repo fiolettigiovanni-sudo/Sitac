@@ -600,13 +600,13 @@
             const cfg = activeArcgis[i];
             const cleanBase = String(cfg.url || "").trim().replace(/\/+$/, "").replace(/\/WMSServer$/i, "");
             if (!cleanBase) continue;
-            const layersList = String(cfg.arcgisLayers || "").trim();
+            const layersParam = "visible";
             const params = new URLSearchParams({
                 f: "json",
                 geometry: geomStr,
                 geometryType: "esriGeometryPoint",
                 sr: srCode,
-                layers: layersList ? ("all:" + layersList) : "visible",
+                layers: layersParam,
                 tolerance: "15",
                 mapExtent: mapExtentStr,
                 imageDisplay: w + "," + h + ",96",
