@@ -571,10 +571,27 @@
         const size = typeof map.getSize === "function" ? map.getSize() : { x: 800, y: 600 };
         const w = Math.max(64, Math.min(2048, Math.round(size.x || 800)));
         const h = Math.max(64, Math.min(2048, Math.round(size.y || 600)));
-        const b = map.getBounds();
-        const mapExtentStr = [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()]
-            .map(function(n) { return Number(n).toFixed(6); })
-            .join(",");
+
+        let geomStr = Number(latlng.lng).toFixed(6) + "," + Number(latlng.lat).toFixed(6);
+        let srCode = "4326";
+        let mapExtentStr = "";
+
+        if (L.CRS && L.CRS.EPSG3857 && typeof map.getBounds === "function") {
+            const pt3857 = L.CRS.EPSG3857.project(latlng);
+            const b = map.getBounds();
+            const nw = L.CRS.EPSG3857.project(b.getNorthWest());
+            const se = L.CRS.EPSG3857.project(b.getSouthEast());
+            geomStr = Number(pt3857.x).toFixed(2) + "," + Number(pt3857.y).toFixed(2);
+            mapExtentStr = [nw.x, se.y, se.x, nw.y]
+                .map(function(n) { return Number(n).toFixed(2); })
+                .join(",");
+            srCode = "3857";
+        } else if (typeof map.getBounds === "function") {
+            const b = map.getBounds();
+            mapExtentStr = [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()]
+                .map(function(n) { return Number(n).toFixed(6); })
+                .join(",");
+        }
 
         const allResults = [];
         const errors = [];
@@ -586,18 +603,21 @@
             const layersList = String(cfg.arcgisLayers || "").trim();
             const params = new URLSearchParams({
                 f: "json",
-                geometry: Number(latlng.lng).toFixed(6) + "," + Number(latlng.lat).toFixed(6),
+                geometry: geomStr,
                 geometryType: "esriGeometryPoint",
-                sr: "4326",
+                sr: srCode,
                 layers: layersList ? ("all:" + layersList) : "visible",
-                tolerance: "12",
+                tolerance: "15",
                 mapExtent: mapExtentStr,
                 imageDisplay: w + "," + h + ",96",
                 returnGeometry: "false"
             });
 
             try {
-                const resp = await fetch(cleanBase + "/identify?" + params.toString());
+                const resp = await fetch(cleanBase + "/identify?" + params.toString(), {
+                    mode: "cors",
+                    cache: "no-store"
+                });
                 if (!resp.ok || currentSeq !== pgraIdentifySeq) {
                     if (resp && !resp.ok) errors.push((cfg.label || "PGRA") + ": HTTP " + resp.status);
                     continue;
@@ -617,7 +637,7 @@
                     });
                 });
             } catch (err) {
-                errors.push((cfg.label || "PGRA") + ": " + (err && err.message ? err.message : "Errore rete"));
+                errors.push((cfg.label || "PGRA") + ": " + (err && err.message ? err.message : "Errore rete/CORS"));
             }
         }
 
