@@ -577,6 +577,7 @@
             .join(",");
 
         const allResults = [];
+        const errors = [];
 
         for (let i = 0; i < activeArcgis.length; i++) {
             const cfg = activeArcgis[i];
@@ -589,7 +590,7 @@
                 geometryType: "esriGeometryPoint",
                 sr: "4326",
                 layers: layersList ? ("all:" + layersList) : "visible",
-                tolerance: "8",
+                tolerance: "12",
                 mapExtent: mapExtentStr,
                 imageDisplay: w + "," + h + ",96",
                 returnGeometry: "false"
@@ -597,8 +598,15 @@
 
             try {
                 const resp = await fetch(cleanBase + "/identify?" + params.toString());
-                if (!resp.ok || currentSeq !== pgraIdentifySeq) continue;
+                if (!resp.ok || currentSeq !== pgraIdentifySeq) {
+                    if (resp && !resp.ok) errors.push((cfg.label || "PGRA") + ": HTTP " + resp.status);
+                    continue;
+                }
                 const data = await resp.json();
+                if (data && data.error) {
+                    errors.push((cfg.label || "PGRA") + ": " + (data.error.message || "Errore ArcGIS"));
+                    continue;
+                }
                 const resArr = (data && Array.isArray(data.results)) ? data.results : [];
                 resArr.forEach(function(item) {
                     allResults.push({
@@ -608,14 +616,21 @@
                         attributes: item.attributes || {}
                     });
                 });
-            } catch (_err) {
-                // Ignora errori temporanei o di rete su un singolo endpoint
+            } catch (err) {
+                errors.push((cfg.label || "PGRA") + ": " + (err && err.message ? err.message : "Errore rete"));
             }
         }
 
         if (currentSeq !== pgraIdentifySeq) return;
 
         if (allResults.length === 0) {
+            const errHtml = errors.length
+                ? "<div style='color:#b91c1c; margin-top:4px;'>" + errors.map(escapeHtml).join("<br>") + "</div>"
+                : "<div style='color:#64748b;'>Nessun elemento trovato nel punto cliccato.</div>";
+            L.popup({ maxWidth: 320, autoPan: true })
+                .setLatLng(latlng)
+                .setContent("<div style='font-size:11.5px;'><b>Interrogazione PGRA</b><br>" + errHtml + "</div>")
+                .openOn(map);
             return;
         }
 
