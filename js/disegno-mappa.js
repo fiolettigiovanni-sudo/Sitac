@@ -563,6 +563,50 @@
         }).join("");
     }
 
+    async function queryArcgisLayersFallback(cleanBase, cfg, geom3857Str, seq) {
+        const rawList = String(cfg.arcgisLayers || "").trim();
+        if (!rawList) return [];
+        const layerIds = rawList
+            .split(",")
+            .map(function(s) { return s.trim(); })
+            .filter(function(s) { return /^\d+$/.test(s); })
+            .slice(0, 12);
+
+        const found = [];
+        for (let idx = 0; idx < layerIds.length; idx++) {
+            if (seq !== pgraIdentifySeq) return found;
+            const lid = layerIds[idx];
+            const qParams = new URLSearchParams({
+                f: "json",
+                geometry: geom3857Str,
+                geometryType: "esriGeometryPoint",
+                inSR: "3857",
+                spatialRel: "esriSpatialRelIntersects",
+                outFields: "*",
+                returnGeometry: "false",
+                resultRecordCount: "5"
+            });
+            try {
+                const resp = await fetch(cleanBase + "/" + lid + "/query?" + qParams.toString(), {
+                    mode: "cors",
+                    cache: "no-store"
+                });
+                if (!resp.ok) continue;
+                const data = await resp.json();
+                if (!data || data.error || !Array.isArray(data.features)) continue;
+                data.features.forEach(function(feat) {
+                    found.push({
+                        configLabel: cfg.label || "PGRA",
+                        layerName: "Layer " + lid,
+                        value: "",
+                        attributes: (feat && feat.attributes) ? feat.attributes : {}
+                    });
+                });
+            } catch (_e) {}
+        }
+        return found;
+    }
+
     async function queryArcgisIdentifyForClick(latlng, map) {
         const activeArcgis = getActiveArcgisConfigs(map);
         if (activeArcgis.length === 0 || !map || typeof L === "undefined") return;
@@ -600,18 +644,20 @@
             const cfg = activeArcgis[i];
             const cleanBase = String(cfg.url || "").trim().replace(/\/+$/, "").replace(/\/WMSServer$/i, "");
             if (!cleanBase) continue;
-            const layersParam = "visible";
             const params = new URLSearchParams({
                 f: "json",
                 geometry: geomStr,
                 geometryType: "esriGeometryPoint",
                 sr: srCode,
-                layers: layersParam,
+                layers: "visible",
                 tolerance: "15",
                 mapExtent: mapExtentStr,
                 imageDisplay: w + "," + h + ",96",
                 returnGeometry: "false"
             });
+
+            let identifyFailed = false;
+            let identifyErrMsg = "";
 
             try {
                 const resp = await fetch(cleanBase + "/identify?" + params.toString(), {
@@ -619,25 +665,39 @@
                     cache: "no-store"
                 });
                 if (!resp.ok || currentSeq !== pgraIdentifySeq) {
-                    if (resp && !resp.ok) errors.push((cfg.label || "PGRA") + ": HTTP " + resp.status);
-                    continue;
+                    identifyFailed = true;
+                    identifyErrMsg = "HTTP " + (resp ? resp.status : "err");
+                } else {
+                    const data = await resp.json();
+                    if (data && data.error) {
+                        identifyFailed = true;
+                        identifyErrMsg = data.error.message || "Errore ArcGIS";
+                    } else {
+                        const resArr = (data && Array.isArray(data.results)) ? data.results : [];
+                        resArr.forEach(function(item) {
+                            allResults.push({
+                                configLabel: cfg.label || "PGRA",
+                                layerName: item.layerName || ("Layer " + (item.layerId !== undefined ? item.layerId : "")),
+                                value: item.value,
+                                attributes: item.attributes || {}
+                            });
+                        });
+                    }
                 }
-                const data = await resp.json();
-                if (data && data.error) {
-                    errors.push((cfg.label || "PGRA") + ": " + (data.error.message || "Errore ArcGIS"));
-                    continue;
-                }
-                const resArr = (data && Array.isArray(data.results)) ? data.results : [];
-                resArr.forEach(function(item) {
-                    allResults.push({
-                        configLabel: cfg.label || "PGRA",
-                        layerName: item.layerName || ("Layer " + (item.layerId !== undefined ? item.layerId : "")),
-                        value: item.value,
-                        attributes: item.attributes || {}
-                    });
-                });
             } catch (err) {
-                errors.push((cfg.label || "PGRA") + ": " + (err && err.message ? err.message : "Errore rete/CORS"));
+                identifyFailed = true;
+                identifyErrMsg = err && err.message ? err.message : "Errore rete/CORS";
+            }
+
+            if (identifyFailed && currentSeq === pgraIdentifySeq && srCode === "3857") {
+                const fallbackRows = await queryArcgisLayersFallback(cleanBase, cfg, geomStr, currentSeq);
+                if (fallbackRows.length > 0) {
+                    fallbackRows.forEach(function(r) { allResults.push(r); });
+                } else if (identifyErrMsg) {
+                    errors.push((cfg.label || "PGRA") + ": " + identifyErrMsg);
+                }
+            } else if (identifyFailed && identifyErrMsg) {
+                errors.push((cfg.label || "PGRA") + ": " + identifyErrMsg);
             }
         }
 
