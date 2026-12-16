@@ -874,10 +874,13 @@
                 }
 
                 if (cfg.type === "geojson") {
+                    const geoUrl = cfg.url || "./geojson/aree_rme_titoloiv_pai.geojson";
                     if (!overlayRegistry[cfg.id]) {
-                        fetch(cfg.url + "?t=" + Date.now())
+                        fetch(geoUrl + (geoUrl.indexOf("?") === -1 ? "?t=" : "&t=") + Date.now(), {
+                            cache: "no-store"
+                        })
                             .then(function(r) {
-                                if (!r.ok) throw new Error("HTTP " + r.status);
+                                if (!r.ok) throw new Error("HTTP " + r.status + " su " + geoUrl);
                                 return r.json();
                             })
                             .then(function(gj) {
@@ -904,7 +907,9 @@
                                 overlayRegistry[cfg.id] = geoLayer;
                                 geoLayer.addTo(map);
                             })
-                            .catch(function() {});
+                            .catch(function(err) {
+                                console.error("[SITAC GeoJSON]", err);
+                            });
                     } else {
                         applyOverlayOpacity(overlayRegistry[cfg.id], opVal);
                         overlayRegistry[cfg.id].addTo(map);
