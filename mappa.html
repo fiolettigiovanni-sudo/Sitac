@@ -149,7 +149,7 @@
             </div>
         </div>
 
-        <!-- MODULO LOGIN (COMPARE SOLO SE SI CLICCA "ACCEDI") -->
+        <!-- MODULO LOGIN -->
         <div class="sitac-card-box" id="login-area" style="display:none;">
             <input type="text" id="op-name-input" placeholder="Nome / Qualifica operatore...">
             <input type="text" id="op-email-input" placeholder="Email Google (opzionale)...">
@@ -160,7 +160,7 @@
             </div>
         </div>
 
-        <!-- 2. SCELTA EVENTO PULITA -->
+        <!-- 2. SCELTA EVENTO -->
         <div class="sitac-card-box" id="event-selector-box">
             <div class="sitac-card-head">
                 <span>Evento Online</span>
@@ -180,7 +180,6 @@
             </select>
             <div id="event-active-info" class="event-meta">Nessun evento caricato.</div>
 
-            <!-- AZIONI RAPIDE OPERATORE SULL'EVENTO -->
             <div id="operator-event-bar" style="display:none; margin-top:6px; padding-top:5px; border-top:1px solid #e2e8f0;">
                 <div style="display:flex; gap:4px;">
                     <button type="button" class="small-btn" id="btn-event-new" style="flex:1; background:#0369a1; color:#fff;">+ Nuovo Evento</button>
@@ -189,7 +188,6 @@
                 <button type="button" class="btn-save-prominent" id="btn-quick-save-event">Salva modifiche</button>
             </div>
 
-            <!-- PANNELLO CONFIGURAZIONE EVENTO (COMPARE SOLO SU "+ NUOVO EVENTO" O "IMPOSTAZIONI") -->
             <div class="edit-only-box locked" id="event-edit-controls" style="display:none; margin-top:6px; padding-top:6px; border-top:1px dashed #cbd5e1;">
                 <input type="text" id="event-title-input" placeholder="Titolo evento..." style="margin-bottom:4px;">
                 <select id="event-type-select" style="margin-bottom:4px;">
@@ -213,12 +211,11 @@
             </div>
         </div>
 
-        <!-- AVVISO CONTESTUALE IN SOLA LETTURA -->
         <div id="readonly-notice" class="sitac-readonly-hint">
             Modalità <b>Sola Lettura</b>. Acceda come Operatore in alto per attivare simboli, disegno e GPS.
         </div>
 
-        <!-- 3. BLOCCO OPERATIVO: SIMBOLI E DISEGNO (COMPARE SOLO PER GLI OPERATORI) -->
+        <!-- 3. SIMBOLI E DISEGNO -->
         <details class="acc-section operator-only-section" id="acc-tactical" style="display:none;" open>
             <summary><span id="legend-header">Simboli e Disegno Tattico</span></summary>
             <div class="acc-body">
@@ -255,7 +252,7 @@
             </div>
         </details>
 
-        <!-- 4. MAPPE E STRATI (SEMPRE DISPONIBILE, CHIUSO DI DEFAULT) -->
+        <!-- 4. MAPPE E STRATI -->
         <details class="acc-section" id="acc-wms">
             <summary><span>Mappe e Strati (Geoportale / GeoJSON)</span></summary>
             <div class="acc-body">
@@ -263,7 +260,7 @@
             </div>
         </details>
 
-        <!-- 5. INTERVENTI E SQUADRE (DIARIO CONDIVISO) -->
+        <!-- 5. INTERVENTI E SQUADRE -->
         <details class="acc-section" id="acc-interventi">
             <summary><span>Interventi e Note Squadre</span></summary>
             <div class="acc-body">
@@ -282,25 +279,25 @@
             </div>
         </details>
 
-        <!-- 6. POSIZIONI GPS E CONDIVISIONE (COMPARE SOLO PER GLI OPERATORI) -->
+        <!-- 6. POSIZIONI GPS, TRACCAR E CONDIVISIONE -->
         <details class="acc-section operator-only-section" id="acc-gps" style="display:none;">
-            <summary><span>GPS e Invito Operatori</span></summary>
+            <summary><span>GPS Squadre (Traccar) e Invito</span></summary>
             <div class="acc-body">
                 <div id="gps-status" class="gps-share-box">GPS non ancora rilevato.</div>
-                <div id="live-gps-summary" class="event-meta">Operatori in movimento: nessuno rilevato.</div>
+                <div id="live-gps-summary" class="event-meta">Squadre sull'evento: nessuna rilevata.</div>
                 <div style="display:flex; gap:4px; margin-top:4px;">
                     <button type="button" class="small-btn" id="btn-gps-locate" style="flex:1; background:#0369a1; color:#fff;">Rileva GPS</button>
-                    <button type="button" class="small-btn" id="btn-gps-live-toggle" style="flex:1; background:#0f766e; color:#fff;">Avvia GPS Live</button>
+                    <button type="button" class="small-btn" id="btn-gps-live-toggle" style="flex:1; background:#0f766e; color:#fff;">Traccia Squadre</button>
                 </div>
                 <div style="display:flex; gap:4px; margin-top:4px;">
-                    <button type="button" class="small-btn" id="btn-gps-share" style="flex:1; background:#15803d; color:#fff;">Link Posizione</button>
-                    <button type="button" class="small-btn" id="btn-invite-event" style="flex:1; background:#7c3aed; color:#fff;">Link Evento</button>
+                    <button type="button" class="small-btn" id="btn-gps-share" style="flex:1; background:#15803d; color:#fff;">Copia Traccar</button>
+                    <button type="button" class="small-btn" id="btn-invite-event" style="flex:1; background:#7c3aed; color:#fff;">Link Invito</button>
                 </div>
                 <div id="gps-link-box" class="gps-coords-line" style="display:none;"></div>
             </div>
         </details>
 
-        <!-- 7. ALTRE OPZIONI BACKUP JSON (COMPARE SOLO PER GLI OPERATORI) -->
+        <!-- 7. BACKUP JSON -->
         <details class="acc-section operator-only-section" id="acc-backup" style="display:none;">
             <summary><span>Backup File (Esporta / Importa JSON)</span></summary>
             <div class="acc-body">
@@ -354,16 +351,13 @@
     const overlayRegistry = {};
     const logsRegistry = [];
 
-    function getCloud() {
-        return window.SITAC_CLOUD || {};
-    }
+    function getCloud() { return window.SITAC_CLOUD || {}; }
+    function getGpsMeteo() { return window.SITAC_GPS_METEO || {}; }
+    function getDisegno() { return window.SITAC_DISEGNO || {}; }
 
-    function getGpsMeteo() {
-        return window.SITAC_GPS_METEO || {};
-    }
-
-    function getDisegno() {
-        return window.SITAC_DISEGNO || {};
+    function isCoordPickingActive() {
+        const gm = getGpsMeteo();
+        return Boolean(gm.isCoordPickActive || gm.isPickingCoords);
     }
 
     function setDiag(msg, isError) {
@@ -1010,14 +1004,18 @@
         document.getElementById("btn-gps-locate").addEventListener("click", function() {
             if (typeof gpsMeteo.richiediGps === "function") gpsMeteo.richiediGps();
         });
+        document.getElementById("btn-gps-live-toggle").addEventListener("click", function() {
+            if (typeof gpsMeteo.toggleGpsLive === "function") gpsMeteo.toggleGpsLive();
+        });
         document.getElementById("btn-gps-share").addEventListener("click", function() {
-            if (typeof gpsMeteo.condividiPosizioneGps === "function") gpsMeteo.condividiPosizioneGps();
+            if (typeof gpsMeteo.copiaConfigTraccar === "function") {
+                gpsMeteo.copiaConfigTraccar();
+            } else if (typeof gpsMeteo.condividiPosizioneGps === "function") {
+                gpsMeteo.condividiPosizioneGps();
+            }
         });
         document.getElementById("btn-invite-event").addEventListener("click", function() {
             if (typeof gpsMeteo.copiaLinkInvitoEvento === "function") gpsMeteo.copiaLinkInvitoEvento();
-        });
-        document.getElementById("btn-gps-live-toggle").addEventListener("click", function() {
-            if (typeof gpsMeteo.toggleGpsLive === "function") gpsMeteo.toggleGpsLive();
         });
         document.getElementById("btn-meteo").addEventListener("click", function() {
             if (typeof gpsMeteo.aggiornaMeteoVento === "function") gpsMeteo.aggiornaMeteoVento();
@@ -1093,6 +1091,11 @@
             L.control.layers({ "Google Satellite": googleSat, "OpenStreetMap": osm }, {}).addTo(map);
 
             map.on("click", function(e) {
+                if (isCoordPickingActive()) {
+                    const gm = getGpsMeteo();
+                    if (typeof gm.handleMapCoordPick === "function") gm.handleMapCoordPick(e.latlng);
+                    return;
+                }
                 if (typeof disegno.clearSelectedMarker === "function") {
                     const reg = markersRegistry;
                     Object.keys(reg).forEach(function(k) {
@@ -1133,7 +1136,7 @@
             });
 
             map.on("dblclick", function(e) {
-                if (!isEditable) return;
+                if (!isEditable || isCoordPickingActive()) return;
                 const mode = typeof disegno.getActiveDrawMode === "function" ? disegno.getActiveDrawMode() : null;
                 if (mode === "LINE" || mode === "POLYGON") {
                     L.DomEvent.stopPropagation(e);
