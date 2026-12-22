@@ -286,11 +286,11 @@
                 <div id="gps-status" class="gps-share-box">GPS non ancora rilevato.</div>
                 <div id="live-gps-summary" class="event-meta">Squadre sull'evento: nessuna rilevata.</div>
                 <div style="display:flex; gap:4px; margin-top:4px;">
-                    <button type="button" class="small-btn" id="btn-gps-locate" style="flex:1; background:#0369a1; color:#fff;">Rileva GPS</button>
-                    <button type="button" class="small-btn" id="btn-gps-live-toggle" style="flex:1; background:#0f766e; color:#fff;">Traccia Squadre</button>
+                    <button type="button" class="small-btn" id="btn-gps-locate" style="flex:1; background:#0369a1; color:#fff;">Traccia Squadre</button>
+                    <button type="button" class="small-btn" id="btn-gps-live-toggle" style="flex:1; background:#0f766e; color:#fff;">Aggiungi squadra</button>
                 </div>
                 <div style="display:flex; gap:4px; margin-top:4px;">
-                    <button type="button" class="small-btn" id="btn-gps-share" style="flex:1; background:#15803d; color:#fff;">Copia Traccar</button>
+                    <button type="button" class="small-btn" id="btn-gps-share" style="flex:1; background:#15803d; color:#fff;">Trova coordinate mappa</button>
                     <button type="button" class="small-btn" id="btn-invite-event" style="flex:1; background:#7c3aed; color:#fff;">Link Invito</button>
                 </div>
                 <div id="gps-link-box" class="gps-coords-line" style="display:none;"></div>
@@ -357,7 +357,7 @@
 
     function isCoordPickingActive() {
         const gm = getGpsMeteo();
-        return Boolean(gm.isCoordPickActive || gm.isPickingCoords);
+        return typeof gm.isCoordPickingActive === "function" ? gm.isCoordPickingActive() : false;
     }
 
     function setDiag(msg, isError) {
@@ -1002,17 +1002,13 @@
         document.getElementById("btn-lock").addEventListener("click", bloccaModifica);
 
         document.getElementById("btn-gps-locate").addEventListener("click", function() {
-            if (typeof gpsMeteo.richiediGps === "function") gpsMeteo.richiediGps();
+            if (typeof gpsMeteo.tracciaSquadreEvento === "function") gpsMeteo.tracciaSquadreEvento();
         });
         document.getElementById("btn-gps-live-toggle").addEventListener("click", function() {
-            if (typeof gpsMeteo.toggleGpsLive === "function") gpsMeteo.toggleGpsLive();
+            if (typeof gpsMeteo.aggiungiSquadraEvento === "function") gpsMeteo.aggiungiSquadraEvento();
         });
         document.getElementById("btn-gps-share").addEventListener("click", function() {
-            if (typeof gpsMeteo.copiaConfigTraccar === "function") {
-                gpsMeteo.copiaConfigTraccar();
-            } else if (typeof gpsMeteo.condividiPosizioneGps === "function") {
-                gpsMeteo.condividiPosizioneGps();
-            }
+            if (typeof gpsMeteo.trovaCoordinateMappa === "function") gpsMeteo.trovaCoordinateMappa();
         });
         document.getElementById("btn-invite-event").addEventListener("click", function() {
             if (typeof gpsMeteo.copiaLinkInvitoEvento === "function") gpsMeteo.copiaLinkInvitoEvento();
