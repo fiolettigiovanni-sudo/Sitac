@@ -1011,8 +1011,13 @@
             if (typeof gpsMeteo.trovaCoordinateMappa === "function") gpsMeteo.trovaCoordinateMappa();
         });
         document.getElementById("btn-invite-event").addEventListener("click", function() {
-            if (typeof gpsMeteo.copiaLinkInvitoEvento === "function") gpsMeteo.copiaLinkInvitoEvento();
-        });
+    const box = document.getElementById("gps-link-box");
+    const match = box ? box.textContent.match(/EVT-[a-zA-Z0-9-]+/) : null;
+    const deviceId = match ? match[0] : (currentEventId ? currentEventId + "-SQ1" : "EVT-SQUADRA");
+    const srv = "https://homeassistant-1.tail5dcb8b.ts.net:8443";
+    const url = "https://fiolettigiovanni-sudo.github.io/Sitac/invito.html?id=" + encodeURIComponent(deviceId) + "&srv=" + encodeURIComponent(srv);
+    window.open(url, "_blank");
+});
         document.getElementById("btn-meteo").addEventListener("click", function() {
             if (typeof gpsMeteo.aggiornaMeteoVento === "function") gpsMeteo.aggiornaMeteoVento();
         });
