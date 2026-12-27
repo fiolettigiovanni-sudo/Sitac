@@ -291,9 +291,13 @@
                 </div>
                 <div style="display:flex; gap:4px; margin-top:4px;">
                     <button type="button" class="small-btn" id="btn-gps-share" style="flex:1; background:#15803d; color:#fff;">Trova coordinate mappa</button>
-                    <button type="button" class="small-btn" id="btn-invite-event" style="flex:1; background:#7c3aed; color:#fff;">Link Invito</button>
+                    <button type="button" class="small-btn" id="btn-invite-event" style="flex:1; background:#7c3aed; color:#fff;">Link invito su evento</button>
                 </div>
                 <div id="gps-link-box" class="gps-coords-line" style="display:none;"></div>
+                <div id="qr-squadre-bar" style="display:none; margin-top:6px; gap:4px; align-items:center;">
+                    <select id="qr-squadra-select" style="flex:1; margin:0; font-size:11px;"></select>
+                    <button type="button" class="small-btn" id="btn-open-qr-squadra" style="background:#7c3aed; color:#fff;">Apri QR e Link</button>
+                </div>
             </div>
         </details>
 
@@ -1011,13 +1015,38 @@
             if (typeof gpsMeteo.trovaCoordinateMappa === "function") gpsMeteo.trovaCoordinateMappa();
         });
         document.getElementById("btn-invite-event").addEventListener("click", function() {
-    const box = document.getElementById("gps-link-box");
-    const match = box ? box.textContent.match(/EVT-[a-zA-Z0-9-]+/) : null;
-    const deviceId = match ? match[0] : (currentEventId ? currentEventId + "-SQ1" : "EVT-SQUADRA");
-    const srv = "https://homeassistant-1.tail5dcb8b.ts.net:8443";
-    const url = "https://fiolettigiovanni-sudo.github.io/Sitac/invito.html?id=" + encodeURIComponent(deviceId) + "&srv=" + encodeURIComponent(srv);
-    window.open(url, "_blank");
+    if (typeof gpsMeteo.copiaLinkInvitoEvento === "function") gpsMeteo.copiaLinkInvitoEvento();
 });
+(function() {
+    const box = document.getElementById("gps-link-box");
+    const bar = document.getElementById("qr-squadre-bar");
+    const sel = document.getElementById("qr-squadra-select");
+    const btn = document.getElementById("btn-open-qr-squadra");
+    if (!box || !bar || !sel || !btn) return;
+
+    function aggiornaListaQr() {
+        const m = box.textContent.match(/EVT-[a-zA-Z0-9-]+/g);
+        if (!m) return;
+        m.forEach(function(id) {
+            if (!sel.querySelector('option[value="' + id + '"]')) {
+                const opt = document.createElement("option");
+                opt.value = id;
+                opt.textContent = id;
+                sel.appendChild(opt);
+            }
+            sel.value = id;
+        });
+        bar.style.display = sel.options.length > 0 ? "flex" : "none";
+    }
+
+    new MutationObserver(aggiornaListaQr).observe(box, { childList: true, subtree: true, characterData: true });
+    btn.addEventListener("click", function() {
+        const id = sel.value;
+        if (!id) return;
+        const srv = "https://homeassistant-1.tail5dcb8b.ts.net:8443";
+        window.open("https://fiolettigiovanni-sudo.github.io/Sitac/invito.html?id=" + encodeURIComponent(id) + "&srv=" + encodeURIComponent(srv), "_blank");
+    });
+})();
         document.getElementById("btn-meteo").addEventListener("click", function() {
             if (typeof gpsMeteo.aggiornaMeteoVento === "function") gpsMeteo.aggiornaMeteoVento();
         });
