@@ -1,4 +1,4 @@
-const CACHE_NAME = 'sitac-mappe-operative-V1.35';
+const CACHE_NAME = 'sitac-mappe-operative-V1.36';
 
 const CORE_ASSETS = [
   './',
@@ -38,6 +38,13 @@ self.addEventListener('fetch', (event) => {
   if (req.method !== 'GET') return;
 
   const url = new URL(req.url);
+
+  if (
+    url.hostname.includes('tail5dcb8b.ts.net') ||
+    url.pathname.startsWith('/eventi/')
+  ) {
+    return;
+  }
 
   if (
     url.hostname.includes('script.google.com') ||
