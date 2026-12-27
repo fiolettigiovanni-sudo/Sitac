@@ -127,7 +127,7 @@
         }
 
         const url = FUNNEL_BASE + "/eventi/eventi/" + encodeURIComponent(evId) + "/positions";
-        fetch(url, { cache: "no-store" })
+        fetch(url, { cache: "no-store", mode: "cors" })
             .then(function(r) {
                 if (!r.ok) throw new Error("HTTP " + r.status);
                 return r.json();
@@ -629,7 +629,7 @@
         copiaLinkInvitoEvento: copiaLinkInvitoEvento,
         inviaPosizioneLiveCloud: inviaPosizioneLiveCloud,
         aggiornaMarkerOperatoriRemoti: aggiornaMarkerOperatoriRemoti,
-        toggleGpsLive: aggiungiSquadraEvento,
+        toggleGpsLive: toggleGpsLive,
         applicaPosizioneCondivisaDaUrl: applicaPosizioneCondivisaDaUrl,
         aggiornaMeteoVento: aggiornaMeteoVento
     };
