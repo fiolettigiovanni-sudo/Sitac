@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SITAC — Configurazione Squadra</title>
+  <style>
+    body { font-family: system-ui, -apple-system, sans-serif; background: #f1f5f9; color: #0f172a; margin: 0; padding: 20px; display: flex; justify-content: center; }
+    .card { background: #fff; border-radius: 12px; padding: 24px; max-width: 420px; width: 100%; box-shadow: 0 4px 12px rgba(0,0,0,.08); text-align: center; }
+    h1 { font-size: 1.25rem; margin: 0 0 6px; color: #0369a1; }
+    p { font-size: 0.9rem; color: #475569; margin: 0 0 18px; }
+    .field { text-align: left; background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 8px; padding: 10px 12px; margin-bottom: 12px; }
+    .label { font-size: 0.75rem; font-weight: 700; color: #64748b; text-transform: uppercase; }
+    .val { font-family: monospace; font-size: 0.95rem; word-break: break-all; margin: 4px 0 8px; color: #0f172a; }
+    button { width: 100%; padding: 10px; border: none; border-radius: 6px; background: #0284c7; color: #fff; font-weight: 600; font-size: 0.95rem; cursor: pointer; }
+    button.copied { background: #16a34a; }
+    .qr-box { margin: 20px auto 8px; display: flex; justify-content: center; }
+    .btn-app { display: block; margin-top: 14px; padding: 10px; border-radius: 6px; background: #0f172a; color: #fff; text-decoration: none; font-weight: 600; font-size: 0.9rem; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>SITAC — Configurazione Squadra</h1>
+    <p>Copia questi dati nell'app <b>Traccar Client</b></p>
+
+    <div class="field">
+      <div class="label">1. URL del server</div>
+      <div class="val" id="srvVal"></div>
+      <button id="btnSrv" onclick="copia('srvVal', 'btnSrv')">Copia Server</button>
+    </div>
+
+    <div class="field">
+      <div class="label">2. Identificatore dispositivo</div>
+      <div class="val" id="idVal"></div>
+      <button id="btnId" onclick="copia('idVal', 'btnId')">Copia ID</button>
+    </div>
+
+    <div class="qr-box" id="qrcode"></div>
+    <p style="font-size:0.8rem;margin-bottom:4px;">Inquadra con la fotocamera per aprire questa scheda su un altro telefono.</p>
+
+    <a class="btn-app" href="https://www.traccar.org/client/" target="_blank" rel="noopener">Scarica Traccar Client</a>
+  </div>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <script>
+    const params = new URLSearchParams(window.location.search);
+    const id = params.get("id") || "EVT-SQUADRA";
+    const srv = params.get("srv") || "https://homeassistant-1.tail5dcb8b.ts.net:8443";
+
+    document.getElementById("idVal").textContent = id;
+    document.getElementById("srvVal").textContent = srv;
+
+    new QRCode(document.getElementById("qrcode"), {
+      text: window.location.href,
+      width: 170,
+      height: 170
+    });
+
+    function copia(valId, btnId) {
+      const text = document.getElementById(valId).textContent;
+      navigator.clipboard.writeText(text).then(() => {
+        const btn = document.getElementById(btnId);
+        const old = btn.textContent;
+        btn.textContent = "Copiato!";
+        btn.classList.add("copied");
+        setTimeout(() => { btn.textContent = old; btn.classList.remove("copied"); }, 1800);
+      });
+    }
+  </script>
+</body>
+</html>
